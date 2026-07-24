@@ -4,7 +4,7 @@ services:
     image: thirteen-server:latest
     restart: unless-stopped
     ports:
-      - "4313:4313"
+      - "127.0.0.1:4313:4313"
     environment:
       HOST: 0.0.0.0
       PORT: 4313

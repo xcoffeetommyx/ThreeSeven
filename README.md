@@ -102,18 +102,44 @@ SQLite database on a `/data` volume so state survives container recreation:
 docker compose up --build
 ```
 
-This publishes the server on `http://127.0.0.1:4313` and persists
-`/data/thirteen.sqlite3` in the named `thirteen-data` volume. Restarting or
-recreating the container restores every unexpired room and match from that
-volume. Override `HOST`, `PORT`, or `DB_FILE` via the `environment:` block in
+The published port is bound to `127.0.0.1` only
+(`127.0.0.1:4313:4313` in [`docker-compose.yml`](./docker-compose.yml)), so
+the container is reachable at `http://127.0.0.1:4313` from the host itself
+but not from your LAN or the open internet. The only intended way in is
+Tailscale (see below). The database persists to `/data/thirteen.sqlite3` in
+the named `thirteen-data` volume, so restarting or recreating the container
+restores every unexpired room and match. Override `HOST`, `PORT`, or
+`DB_FILE` via the `environment:` block in
 [`docker-compose.yml`](./docker-compose.yml) if needed.
+
+### Exposing it with Tailscale Funnel
+
+This is the supported way to reach the server from outside the host machine.
+Tailscale terminates HTTPS and proxies straight to the container over
+loopback, so nothing in this repo needs its own TLS setup:
+
+```bash
+tailscale funnel --bg 4313
+```
+
+That forwards `[FUNNEL ADDRESS REDACTED]` to
+`http://127.0.0.1:4313`, including WebSocket upgrades. Check
+`tailscale funnel status` to confirm it's active, and `tailscale funnel --help`
+for the exact flags on your installed version (Funnel's CLI has changed
+across releases). Funnel must be enabled for the node in your tailnet's admin
+console before this works — see the [Tailscale Funnel
+docs](https://tailscale.com/kb/1223/funnel) if it isn't already.
+
+Players on your tailnet only (no public exposure) can use
+`tailscale serve --bg https / http://127.0.0.1:4313` instead — same HTTPS
+termination, but reachable only from other devices on your tailnet.
 
 ## Progressive Web App
 
 The companion server serves a complete, installable app shell: a
 [`manifest.json`](./manifest.json), a [`sw.js`](./sw.js) service worker, and a
-brand icon set under [`icons/`](./icons). A player who opens the server's
-origin gets an install prompt (Android/desktop Chrome) or can use "Add to Home
+brand icon set under [`icons/`](./icons). A player who opens the Funnel URL
+gets an install prompt (Android/desktop Chrome) or can use "Add to Home
 Screen" (iOS Safari) to get a standalone app with no browser chrome, its own
 home-screen icon, and a locked portrait orientation.
 
@@ -126,13 +152,12 @@ mid-session reload.
 
 Because the manifest's `start_url` and `scope` are both `/`, and the service
 worker registers at `/sw.js`, the app must be installed from the same origin
-that serves the game — i.e. install it directly from wherever the Docker
-container is reachable (LAN address, or a Tailscale Serve/Funnel HTTPS URL),
-rather than from a separately hosted copy such as GitHub Pages. Installability
-also requires HTTPS (or `localhost`), so a plain LAN `http://` address will
-run the game fine but won't offer the install prompt — use Tailscale Serve for
-a private HTTPS origin, or Funnel if you want it installable from outside
-your Tailscale network.
+that serves the game — the Funnel URL — not from a separately hosted copy
+such as GitHub Pages. This also happens to be a requirement, not just a
+convenience: the install prompt only appears on HTTPS (or `localhost`), and
+the client already speaks `wss://` automatically whenever it's loaded over
+`https://`, so no client configuration is needed beyond installing from the
+Funnel URL itself.
 
 ## Repository layout
 
