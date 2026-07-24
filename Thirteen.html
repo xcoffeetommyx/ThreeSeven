@@ -1446,6 +1446,7 @@
       moveCost
     } = globalThis.ThirteenRules;
     const STORAGE_KEY = 'thirteen.phase1.stats.v1';
+    const SETTINGS_KEY = 'thirteen.settings.v1';
     const MP_CLIENT_KEY = 'thirteen.multiplayer.client.v1';
     const MP_NAME_KEY = 'thirteen.multiplayer.name.v1';
     const MP_BACKEND_KEY = 'thirteen.multiplayer.backend.v1';
@@ -1467,13 +1468,16 @@
     let roomRecoveryVersion = 0;
     let lastPileSignature = null;
     let lastTurnSignature = null;
+    let lastRoundOverFlag = false;
     let wakeLock = null;
     let wakeLockRequestInFlight = false;
+    let audioCtx = null;
     let hotseatConfig = { humanCount: 4, playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'] };
     let multiplayerServerUrl = cleanServerUrl(localStorage.getItem(MP_BACKEND_KEY) || DEFAULT_MULTIPLAYER_SERVER_URL);
     let multiplayer = createMultiplayerState();
     let networkGame = null;
     let stats = readStats();
+    let settings = readSettings();
 
     const app = document.getElementById('app');
     const toastEl = document.getElementById('toast');
@@ -1488,6 +1492,19 @@
 
     function saveStats() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+    }
+
+    function readSettings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
+        return { sound: saved.sound !== false, haptics: saved.haptics !== false };
+      } catch (_) {
+        return { sound: true, haptics: true };
+      }
+    }
+
+    function saveSettings() {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     }
 
 
@@ -1995,6 +2012,94 @@
       toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
     }
 
+    // ---------- Sound + haptics ----------
+    // Small procedural blips via Web Audio -- no asset files, keeps this
+    // a single portable HTML file. Each cueXxx() below pairs a sound
+    // with a matching vibration pattern; both independently respect
+    // their own settings toggle and no-op safely where unsupported.
+
+    function getAudioContext() {
+      if (!settings.sound) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function playTone({ freq = 440, duration = 0.08, type = 'sine', gain = 0.12, delay = 0 } = {}) {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      const startTime = ctx.currentTime + delay;
+      gainNode.gain.setValueAtTime(0, startTime);
+      gainNode.gain.linearRampToValueAtTime(gain, startTime + 0.008);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+      osc.connect(gainNode).connect(ctx.destination);
+      osc.start(startTime);
+      osc.stop(startTime + duration + 0.02);
+    }
+
+    function vibrate(pattern) {
+      if (!settings.haptics) return;
+      if (!('vibrate' in navigator)) return;
+      try { navigator.vibrate(pattern); } catch (_) {}
+    }
+
+    function cueSelect() {
+      playTone({ freq: 720, duration: 0.05, type: 'triangle', gain: 0.08 });
+      vibrate(10);
+    }
+
+    function cueDeselect() {
+      playTone({ freq: 480, duration: 0.05, type: 'triangle', gain: 0.06 });
+      vibrate(8);
+    }
+
+    function cuePlay() {
+      playTone({ freq: 300, duration: 0.09, type: 'triangle', gain: 0.14 });
+      playTone({ freq: 520, duration: 0.07, type: 'sine', gain: 0.08, delay: 0.03 });
+      vibrate([14, 30, 14]);
+    }
+
+    function cuePass() {
+      playTone({ freq: 220, duration: 0.12, type: 'sine', gain: 0.07 });
+      vibrate(18);
+    }
+
+    function cueError() {
+      playTone({ freq: 140, duration: 0.14, type: 'sawtooth', gain: 0.09 });
+      vibrate([40, 40, 40]);
+    }
+
+    function cueHint() {
+      playTone({ freq: 880, duration: 0.05, type: 'sine', gain: 0.05 });
+      playTone({ freq: 1108.7, duration: 0.06, type: 'sine', gain: 0.05, delay: 0.05 });
+      vibrate(10);
+    }
+
+    function cueTurnStart() {
+      playTone({ freq: 660, duration: 0.06, type: 'sine', gain: 0.06 });
+      vibrate(16);
+    }
+
+    function cueRoundEnd(youWon) {
+      if (youWon) {
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          playTone({ freq, duration: 0.18, type: 'triangle', gain: 0.11, delay: i * 0.09 });
+        });
+      } else {
+        playTone({ freq: 330, duration: 0.14, type: 'sine', gain: 0.08 });
+        playTone({ freq: 262, duration: 0.18, type: 'sine', gain: 0.07, delay: 0.09 });
+      }
+      vibrate(youWon ? [20, 40, 20, 40, 80] : [30, 60]);
+    }
+
     function selectedCardsFor(player) {
       return player.hand.filter(c => selected.has(c.id));
     }
@@ -2084,6 +2189,7 @@
       sortMode = 'rank';
       lastPileSignature = null;
       lastTurnSignature = null;
+      lastRoundOverFlag = false;
       game = createGame({ mode, humanCount: hotseatConfig.humanCount, playerNames: hotseatConfig.playerNames });
       screen = 'game';
       modal = null;
@@ -2388,6 +2494,7 @@
       if (screen === 'networkMatch') app.innerHTML = renderNetworkMatch();
       if (screen === 'game') app.innerHTML = handoffNeeded() ? renderHandoff() : renderGame();
       if (screen === 'rules') app.innerHTML = renderRulesScreen();
+      if (screen === 'settings') app.innerHTML = renderSettingsScreen();
       bindEvents();
       if (modal) renderModal();
       applyHandFan();
@@ -2458,6 +2565,11 @@
                 <div class="menu-icon">⌁</div>
                 <div class="menu-text"><strong>Play With Friends</strong><span>Create or join a private room-code lobby</span></div>
                 <div class="menu-tag">Room</div>
+              </button>
+              <button class="menu-button" data-action="settingsMenu">
+                <div class="menu-icon">⚙</div>
+                <div class="menu-text"><strong>Settings</strong><span>Sound effects and haptic feedback</span></div>
+                <div class="menu-tag muted">${settings.sound || settings.haptics ? 'On' : 'Off'}</div>
               </button>
             </div>
           </section>
@@ -2746,6 +2858,13 @@
       const turnJustChanged = turnKey !== lastTurnSignature;
       lastTurnSignature = turnKey;
 
+      if (turnJustChanged && myTurn) cueTurnStart();
+      if (roundOver && !lastRoundOverFlag) {
+        const winnerSeat = state && state.placements && state.placements.length ? state.placements[0] : null;
+        cueRoundEnd(winnerSeat !== null && winnerSeat === multiplayer.seat);
+      }
+      lastRoundOverFlag = roundOver;
+
       return `
         <main class="screen game-screen">
           <header class="top-bar">
@@ -2872,6 +2991,32 @@
         </main>`;
     }
 
+    function renderSettingsScreen() {
+      return `
+        <main class="screen menu-screen">
+          <section class="brand-block" style="padding-top: 10px;">
+            <button class="icon-btn" data-action="menu" aria-label="Back">‹</button>
+            <h1 class="screen-title">Settings</h1>
+            <p class="menu-copy">Sound and haptics apply everywhere -- solo, hot seat, and online.</p>
+          </section>
+          <section class="menu-card">
+            <div class="menu-actions">
+              <button class="menu-button ${settings.sound ? 'primary' : ''}" data-action="toggleSound">
+                <div class="menu-icon">${settings.sound ? '🔊' : '🔇'}</div>
+                <div class="menu-text"><strong>Sound Effects</strong><span>Card taps, plays, and round results</span></div>
+                <div class="menu-tag ${settings.sound ? '' : 'muted'}">${settings.sound ? 'On' : 'Off'}</div>
+              </button>
+              <button class="menu-button ${settings.haptics ? 'primary' : ''}" data-action="toggleHaptics">
+                <div class="menu-icon">${settings.haptics ? '📳' : '📴'}</div>
+                <div class="menu-text"><strong>Haptics</strong><span>Vibration feedback on supported devices</span></div>
+                <div class="menu-tag ${settings.haptics ? '' : 'muted'}">${settings.haptics ? 'On' : 'Off'}</div>
+              </button>
+            </div>
+          </section>
+          <footer class="menu-footer"><span>Preferences are saved on this device</span><button class="link-button" data-action="menu">Main menu</button></footer>
+        </main>`;
+    }
+
     function ruleRow(a, b) {
       return `<div class="rule-row"><strong>${a}</strong><span>${b}</span></div>`;
     }
@@ -2901,6 +3046,14 @@
       const turnKey = `${handOwnerIndex}:${game.activeIndex}:${game.roundOver}`;
       const turnJustChanged = turnKey !== lastTurnSignature;
       lastTurnSignature = turnKey;
+
+      if (turnJustChanged && isHumanTurn) cueTurnStart();
+      if (game.roundOver && !lastRoundOverFlag) {
+        const winnerIndex = game.placements && game.placements.length ? game.placements[0] : null;
+        const youWon = winnerIndex !== null && game.players[winnerIndex] && game.players[winnerIndex].type === 'human';
+        cueRoundEnd(youWon);
+      }
+      lastRoundOverFlag = game.roundOver;
 
       return `
         <main class="screen game-screen">
@@ -3133,6 +3286,21 @@
       if (action === 'setHumans') { const btn = event && event.target.closest('[data-count]'); if (btn) { hotseatConfig.humanCount = Number(btn.dataset.count); for (let i = 0; i < 4; i++) hotseatConfig.playerNames[i] = hotseatConfig.playerNames[i] || `Player ${i + 1}`; } render(); return; }
       if (action === 'revealHand') { if (game) { game.handOffRequired = false; selected.clear(); render(); } return; }
       if (action === 'rules') { screen = 'rules'; modal = null; render(); return; }
+      if (action === 'settingsMenu') { screen = 'settings'; modal = null; render(); return; }
+      if (action === 'toggleSound') {
+        settings.sound = !settings.sound;
+        saveSettings();
+        if (settings.sound) cueSelect();
+        render();
+        return;
+      }
+      if (action === 'toggleHaptics') {
+        settings.haptics = !settings.haptics;
+        saveSettings();
+        if (settings.haptics) vibrate(10);
+        render();
+        return;
+      }
       if (action === 'menu') { clearTimeout(botTimer); closeMultiplayerSocket(); networkGame = null; screen = 'menu'; modal = null; game = null; selected.clear(); render(); return; }
       if (action === 'confirmMenu') { modal = 'exit'; render(); return; }
       if (action === 'closeModal') { modal = null; render(); maybeBotTurn(); return; }
@@ -3157,16 +3325,16 @@
         if (actionLock || !isNetworkMyTurn()) return;
         const handIds = new Set(getNetworkHand().map(c => c.id));
         if (!handIds.has(id)) return;
-        if (selected.has(id)) selected.delete(id);
-        else selected.add(id);
+        if (selected.has(id)) { selected.delete(id); cueDeselect(); }
+        else { selected.add(id); cueSelect(); }
         render();
         return;
       }
       if (!game || game.roundOver || actionLock) return;
       const active = game.players[game.activeIndex];
       if (!active || active.type !== 'human' || handoffNeeded()) return;
-      if (selected.has(id)) selected.delete(id);
-      else selected.add(id);
+      if (selected.has(id)) { selected.delete(id); cueDeselect(); }
+      else { selected.add(id); cueSelect(); }
       render();
     }
 
@@ -3192,6 +3360,7 @@
       moves.sort((a, b) => moveCost(a, active) - moveCost(b, active));
       selected = new Set(moves[0].cards.map(c => c.id));
       showToast(`Hint: ${comboDescription(moves[0])}.`);
+      cueHint();
       render();
     }
 
@@ -3202,10 +3371,12 @@
       const evalResult = evaluateSelection();
       if (!evalResult.ok) {
         showToast(evalResult.reason);
+        cueError();
         return;
       }
       const cards = selectedCardsFor(active);
       actionLock = true;
+      cuePlay();
       animateHandExit(cards.map(c => c.id), () => {
         selected.clear();
         playMove(game.activeIndex, cards);
@@ -3233,6 +3404,7 @@
       if (!active || active.type !== 'human') return;
       selected.clear();
       passMove(game.activeIndex);
+      cuePass();
       if (isHotSeatGame()) prepareHotSeatPrivacy();
       render();
       maybeBotTurn();
@@ -3253,6 +3425,7 @@
       moves.sort((a, b) => moveCost(a, pseudoPlayer) - moveCost(b, pseudoPlayer));
       selected = new Set(moves[0].cards.map(c => c.id));
       showToast(`Hint: ${comboDescription(moves[0])}.`);
+      cueHint();
       render();
     }
 
@@ -3261,11 +3434,13 @@
       const evalResult = evaluateNetworkSelection();
       if (!evalResult.ok) {
         showToast(evalResult.reason);
+        cueError();
         return;
       }
       const cardIds = selectedNetworkCards().map(c => c.id);
       if (!cardIds.length) return;
       actionLock = true;
+      cuePlay();
       animateHandExit(cardIds, () => {
         selected.clear();
         if (!sendMultiplayer('play', { cardIds })) actionLock = false;
@@ -3279,13 +3454,16 @@
       if (!state || !isNetworkMyTurn()) return;
       if (selected.size) {
         showToast('Clear selected cards before passing.');
+        cueError();
         return;
       }
       if (!state.currentLead) {
         showToast('You are leading. Play a combo to start the pile.');
+        cueError();
         return;
       }
       actionLock = true;
+      cuePass();
       if (!sendMultiplayer('pass')) actionLock = false;
       render();
     }
