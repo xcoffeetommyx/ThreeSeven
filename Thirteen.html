@@ -1191,6 +1191,18 @@
       to { transform: translateY(0) scale(1); opacity: 1; }
     }
 
+    /* A fresh hand landing at the start of a match -- only applied on
+       the render that actually deals a new hand, staggered per card
+       via the same delayIndex mechanism the pile's enter uses. */
+    .card.dealt {
+      animation: cardDeal .32s cubic-bezier(.2,.8,.3,1.1) both;
+    }
+
+    @keyframes cardDeal {
+      from { transform: translateY(-36px) translateX(8px) rotate(-10deg) scale(.82); opacity: 0; }
+      to { transform: translateY(0) translateX(0) rotate(0) scale(1); opacity: 1; }
+    }
+
     /* corner index: rank stacked over suit, top-left + mirrored bottom-right */
     .corner {
       position: absolute;
@@ -1231,20 +1243,16 @@
 
     .face {
       position: absolute;
-      inset: -6% 0;
-      display: grid;
-      place-items: center;
-      grid-auto-flow: row;
+      inset: 4% 11%;
     }
-    .face .face-letter {
-      font-family: var(--font-display);
-      font-weight: 700;
-      font-size: 40px;
-      font-size: 46cqh;
-      line-height: .9;
-      letter-spacing: -0.03em;
+    .face .face-art {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      color: inherit;
+      filter: drop-shadow(0 1.5cqh 2cqh rgba(0,0,0,.14));
     }
-    .face .face-suit { font-size: 15px; font-size: 18cqh; margin-top: 1cqh; }
 
     /* played pile cards read fine with a slightly larger corner index */
     .card.played .corner .cr { font-size: 15px; font-size: 22cqh; }
@@ -1329,6 +1337,12 @@
       place-items: end center;
       padding: 16px 16px calc(16px + var(--safe-bottom));
       backdrop-filter: blur(10px);
+      animation: backdropFade .18s ease both;
+    }
+
+    @keyframes backdropFade {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
 
     .modal {
@@ -1341,6 +1355,24 @@
       box-shadow: var(--shadow);
       border-radius: 28px;
       padding: 18px;
+      animation: modalIn .22s cubic-bezier(.2,.8,.3,1.1) both;
+    }
+
+    @keyframes modalIn {
+      from { transform: translateY(24px) scale(.96); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    /* The bigger, bouncier entrance is reserved for the exact render a
+       human actually won the round -- see roundEndFlourishPending. */
+    .modal.round-end {
+      animation: modalRoundEnd .42s cubic-bezier(.2,.8,.3,1.1) both;
+    }
+
+    @keyframes modalRoundEnd {
+      0% { transform: translateY(30px) scale(.9); opacity: 0; }
+      60% { transform: translateY(-4px) scale(1.02); opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
     }
 
     .modal h2 { margin: 4px 0 6px; font-size: 27px; letter-spacing: -0.01em; }
@@ -1361,6 +1393,42 @@
 
     .result-row strong, .rule-row strong { font-size: 14px; font-family: var(--font-display); }
     .result-row span, .rule-row span { color: var(--muted); font-size: 12px; text-align: right; }
+
+    .result-row.winner {
+      border-color: rgba(224, 189, 107, .5);
+      background: linear-gradient(135deg, rgba(224, 189, 107, .16), rgba(224, 189, 107, .04));
+      box-shadow: 0 0 0 1px rgba(224, 189, 107, .18), 0 8px 20px rgba(224, 189, 107, .14);
+    }
+
+    /* Only the render a round actually just ended -- a one-shot pop
+       plus a gold sweep across the row, not replayed on every
+       incidental re-render of an already-open results view. */
+    .result-row.winner-flourish {
+      position: relative;
+      overflow: hidden;
+      animation: winnerRowPop .5s cubic-bezier(.2,.8,.3,1.1) both;
+    }
+
+    .result-row.winner-flourish::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.55) 48%, rgba(255,255,255,.55) 52%, transparent 70%);
+      transform: translateX(-120%);
+      animation: winnerShimmer 1.1s ease-out .25s both;
+      pointer-events: none;
+    }
+
+    @keyframes winnerRowPop {
+      0% { transform: scale(.9); opacity: 0; }
+      55% { transform: scale(1.04); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes winnerShimmer {
+      from { transform: translateX(-120%); }
+      to { transform: translateX(120%); }
+    }
 
     .modal-actions {
       display: grid;
@@ -1409,7 +1477,8 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .card.played.enter, .card.card-exit, .seat.turn-start, .player-panel.turn-start {
+      .card.played.enter, .card.card-exit, .card.dealt, .seat.turn-start, .player-panel.turn-start,
+      .modal-backdrop, .modal, .modal.round-end, .result-row.winner-flourish, .result-row.winner-flourish::after {
         animation: none !important;
       }
       .card, .action-btn, .menu-button, .card.selectable:active {
@@ -1422,6 +1491,43 @@
   <div class="grain"></div>
   <div id="app" class="app"></div>
   <div id="toast" class="toast"></div>
+
+  <!-- Shared face-card art. Each half-portrait is drawn once, filling
+       the top half of a 100x260 box; every card composites it twice
+       (once plain, once rotated 180deg about the center) so the figure
+       reads right-side-up from either end of the card, matching a
+       traditional face-card layout. Recolors via currentColor, so one
+       set of shapes serves both red and black suits. -->
+  <svg aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
+    <defs>
+      <g id="face-jack-half">
+        <polygon fill="currentColor" points="16,128 84,128 66,58 34,58" />
+        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.45" d="M34,58 Q50,66 66,58" />
+        <circle fill="currentColor" cx="50" cy="42" r="14" />
+        <path fill="currentColor" d="M32,26 Q50,6 68,26 Q50,16 32,26 Z" />
+        <path fill="none" stroke="currentColor" stroke-width="2" d="M62,16 L76,4" />
+        <polygon fill="currentColor" points="74,2 82,6 76,10" />
+      </g>
+      <g id="face-queen-half">
+        <polygon fill="currentColor" points="14,128 86,128 68,58 32,58" />
+        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.45" d="M32,58 Q50,68 68,58" />
+        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.35" d="M26,44 Q18,70 28,58" />
+        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.35" d="M74,44 Q82,70 72,58" />
+        <circle fill="currentColor" cx="50" cy="40" r="15" />
+        <path fill="currentColor" d="M29,22 Q29,7 39,12 Q45,2 50,12 Q55,2 61,12 Q71,7 71,22 Z" />
+        <circle fill="currentColor" cx="50" cy="13" r="2.5" />
+      </g>
+      <g id="face-king-half">
+        <polygon fill="currentColor" points="12,128 88,128 70,58 30,58" />
+        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.45" d="M30,58 Q50,70 70,58" />
+        <circle fill="currentColor" cx="50" cy="40" r="16" />
+        <rect fill="currentColor" x="30" y="16" width="40" height="8" rx="1" />
+        <polygon fill="currentColor" points="30,16 37,5 44,16 50,2 56,16 63,5 70,16" />
+        <circle fill="currentColor" cx="50" cy="4" r="2.5" />
+        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.4" d="M40,50 Q50,56 60,50" />
+      </g>
+    </defs>
+  </svg>
 
   <script src="./shared/rules.js"></script>
   <script>
@@ -1469,6 +1575,9 @@
     let lastPileSignature = null;
     let lastTurnSignature = null;
     let lastRoundOverFlag = false;
+    let dealtHandOwners = new Set();
+    let roundEndFlourishPending = false;
+    let lastRoundEndWasWin = false;
     let wakeLock = null;
     let wakeLockRequestInFlight = false;
     let audioCtx = null;
@@ -1902,6 +2011,7 @@
       }
       if (message.type === 'lobby') syncLobbyFromServer(message);
       if (message.type === 'match_state') {
+        if (multiplayer.phase !== 'playing') dealtHandOwners = new Set();
         networkGame = message;
         multiplayer.phase = 'playing';
         screen = 'networkMatch';
@@ -2100,6 +2210,19 @@
       vibrate(youWon ? [20, 40, 20, 40, 80] : [30, 60]);
     }
 
+    // A round ending triggers two synchronous render() calls in a row
+    // (one from inside finishRound()/the match_state handler, one from
+    // the outer caller right after) -- both need to see the flourish as
+    // pending, since the second render's DOM is what actually persists.
+    // Clearing on a deferred macrotask, rather than immediately on
+    // read, lets it survive that whole synchronous cascade while still
+    // resetting before any later, genuinely unrelated render.
+    function consumeRoundEndFlourish() {
+      const flourish = roundEndFlourishPending;
+      if (flourish) setTimeout(() => { roundEndFlourishPending = false; }, 0);
+      return flourish;
+    }
+
     function selectedCardsFor(player) {
       return player.hand.filter(c => selected.has(c.id));
     }
@@ -2190,6 +2313,7 @@
       lastPileSignature = null;
       lastTurnSignature = null;
       lastRoundOverFlag = false;
+      dealtHandOwners = new Set();
       game = createGame({ mode, humanCount: hotseatConfig.humanCount, playerNames: hotseatConfig.playerNames });
       screen = 'game';
       modal = null;
@@ -2834,7 +2958,6 @@
       const roundOver = !!(state && state.roundOver);
       const passDisabled = !myTurn || !pile || selectedCount > 0 || roundOver;
       const playDisabled = !myTurn || !evalResult.ok || selectedCount === 0 || roundOver;
-      const resultRows = roundOver ? renderNetworkResults(state) : '';
       const handCopy = roundOver
         ? 'Round complete'
         : myTurn
@@ -2861,9 +2984,17 @@
       if (turnJustChanged && myTurn) cueTurnStart();
       if (roundOver && !lastRoundOverFlag) {
         const winnerSeat = state && state.placements && state.placements.length ? state.placements[0] : null;
-        cueRoundEnd(winnerSeat !== null && winnerSeat === multiplayer.seat);
+        const youWon = winnerSeat !== null && winnerSeat === multiplayer.seat;
+        cueRoundEnd(youWon);
+        roundEndFlourishPending = true;
+        lastRoundEndWasWin = youWon;
       }
       lastRoundOverFlag = roundOver;
+
+      const resultRows = roundOver ? renderNetworkResults(state) : '';
+
+      const isDealing = !dealtHandOwners.has(multiplayer.seat);
+      dealtHandOwners.add(multiplayer.seat);
 
       return `
         <main class="screen game-screen">
@@ -2895,7 +3026,7 @@
               <div class="validation ${evalResult.ok ? 'ok' : (selectedCount ? 'bad' : '')}">${escapeHtml(evalResult.reason)}</div>
             </div>
             <div class="hand-scroll">
-              <div class="hand-row">${sortCards(hand, sortMode).map(c => renderCard(c, { selected: selected.has(c.id), selectable: myTurn && !roundOver, ghosted: !myTurn && !roundOver })).join('')}</div>
+              <div class="hand-row">${sortCards(hand, sortMode).map((c, i) => renderCard(c, { selected: selected.has(c.id), selectable: myTurn && !roundOver, ghosted: !myTurn && !roundOver, dealt: isDealing, delayIndex: i })).join('')}</div>
             </div>
           </section>
 
@@ -2910,13 +3041,26 @@
     }
 
     function renderNetworkResults(state) {
+      const flourish = consumeRoundEndFlourish();
+      const wasWin = lastRoundEndWasWin;
       const players = state.players || [];
       const rows = (state.placements || []).map((seat, i) => {
         const p = players.find(player => player.seat === seat) || { name: `Seat ${seat}`, score: 0 };
-        const points = SCORE_BY_PLACE[i] || 0;
-        return `<div class="result-row"><strong>${ordinal(i + 1)} · ${escapeHtml(p.name)}</strong><span>${points >= 0 ? '+' : ''}${points} pts</span></div>`;
+        return resultRow(i, p.name, SCORE_BY_PLACE[i] || 0, flourish);
       }).join('');
-      return `<div class="result-list" style="margin:10px 0 0;">${rows}</div>`;
+      return `<div class="result-list${flourish && wasWin ? ' round-end' : ''}" style="margin:10px 0 0;">${rows}</div>`;
+    }
+
+    // The single-place-index-0 result row gets the winner treatment.
+    // `flourish` gates the one-shot celebratory shimmer to the exact
+    // render where the round actually just ended, not every incidental
+    // re-render of an already-open results view.
+    function resultRow(placeIndex, name, points, flourish) {
+      const isWinner = placeIndex === 0;
+      const classes = ['result-row'];
+      if (isWinner) classes.push('winner');
+      if (isWinner && flourish) classes.push('winner-flourish');
+      return `<div class="${classes.join(' ')}"><strong>${isWinner ? '👑 ' : ''}${ordinal(placeIndex + 1)} · ${escapeHtml(name)}</strong><span>${points >= 0 ? '+' : ''}${points} pts</span></div>`;
     }
 
     function renderNetworkSeat(p, active, justActivated = false) {
@@ -3052,8 +3196,13 @@
         const winnerIndex = game.placements && game.placements.length ? game.placements[0] : null;
         const youWon = winnerIndex !== null && game.players[winnerIndex] && game.players[winnerIndex].type === 'human';
         cueRoundEnd(youWon);
+        roundEndFlourishPending = true;
+        lastRoundEndWasWin = youWon;
       }
       lastRoundOverFlag = game.roundOver;
+
+      const isDealing = !!handOwner && !dealtHandOwners.has(handOwnerIndex);
+      if (handOwner) dealtHandOwners.add(handOwnerIndex);
 
       return `
         <main class="screen game-screen">
@@ -3086,7 +3235,7 @@
               </div>
               <div class="hand-scroll">
                 <div class="hand-row">
-                  ${sortCards(handOwner.hand, sortMode).map(c => renderCard(c, { selected: selected.has(c.id), selectable: isHumanTurn, ghosted: !isHumanTurn && !game.roundOver })).join('')}
+                  ${sortCards(handOwner.hand, sortMode).map((c, i) => renderCard(c, { selected: selected.has(c.id), selectable: isHumanTurn, ghosted: !isHumanTurn && !game.roundOver, dealt: isDealing, delayIndex: i })).join('')}
                 </div>
               </div>` : `
               <div class="hidden-hand-panel"><div><strong>Hands hidden</strong><span>${active && active.type === 'bot' ? `${escapeHtml(active.name)} is playing automatically.` : 'Reveal the active player hand to continue.'}</span></div></div>`}
@@ -3125,13 +3274,14 @@
       if (opts.selected) classes.push('selected');
       if (opts.played) classes.push('played');
       if (opts.played && opts.enter) classes.push('enter');
+      if (opts.dealt && !opts.played) classes.push('dealt');
       if (opts.selectable && !opts.played) classes.push('selectable');
       if (opts.ghosted) classes.push('ghosted');
       const attrs = opts.played
         ? ''
         : `data-card="${card.id}" role="button" tabindex="${opts.selectable ? '0' : '-1'}" aria-pressed="${opts.selected ? 'true' : 'false'}" aria-label="${cardLong(card)}"`;
-      const style = opts.played && opts.enter && opts.delayIndex
-        ? ` style="animation-delay:${Math.min(opts.delayIndex, 5) * 35}ms"`
+      const style = (opts.played && opts.enter || opts.dealt) && opts.delayIndex
+        ? ` style="animation-delay:${Math.min(opts.delayIndex, opts.dealt ? 12 : 5) * (opts.dealt ? 24 : 35)}ms"`
         : '';
       const sym = SUIT_SYMBOL[card.suit];
       const rank = card.rank;
@@ -3152,7 +3302,8 @@
       const corner = pos => `<span class="corner ${pos}"><span class="cr">${rank}</span><span class="cs">${sym}</span></span>`;
       let center;
       if (rank === 'J' || rank === 'Q' || rank === 'K') {
-        center = `<span class="face"><span class="face-letter">${rank}</span><span class="face-suit">${sym}</span></span>`;
+        const figureId = rank === 'J' ? 'face-jack-half' : rank === 'Q' ? 'face-queen-half' : 'face-king-half';
+        center = `<span class="face"><svg class="face-art" viewBox="0 0 100 260" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><use href="#${figureId}"></use><use href="#${figureId}" transform="rotate(180 50 130)"></use></svg></span>`;
       } else if (rank === 'A') {
         center = `<span class="ace">${sym}</span>`;
       } else {
@@ -3181,11 +3332,9 @@
     }
 
     function resultModal() {
-      const rows = game.placements.map((idx, i) => {
-        const p = game.players[idx];
-        const points = SCORE_BY_PLACE[i] || 0;
-        return `<div class="result-row"><strong>${ordinal(i + 1)} · ${escapeHtml(p.name)}</strong><span>${points >= 0 ? '+' : ''}${points} pts</span></div>`;
-      }).join('');
+      const flourish = consumeRoundEndFlourish();
+      const wasWin = lastRoundEndWasWin;
+      const rows = game.placements.map((idx, i) => resultRow(i, game.players[idx].name, SCORE_BY_PLACE[i] || 0, flourish)).join('');
       const winner = game.players[game.placements[0]];
       const soloWon = game.mode === 'solo' && game.placements[0] === 0;
       const title = game.mode === 'solo'
@@ -3194,7 +3343,7 @@
       const copy = game.mode === 'hotseat'
         ? 'Hot Seat round complete. Keep the phone moving and start the next deal when the table is ready.'
         : (soloWon ? 'Clean finish. Your streak continues.' : 'The table punished one slow hand. Reset, sort tighter, and save power cards for key turns.');
-      return `<div class="modal-backdrop"><section class="modal">
+      return `<div class="modal-backdrop"><section class="modal${flourish && wasWin ? ' round-end' : ''}">
         <div class="eyebrow">${game.mode === 'hotseat' ? 'Hot Seat' : 'Round'} complete</div>
         <h2>${title}</h2>
         <p>${copy}</p>
