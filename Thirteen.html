@@ -779,6 +779,16 @@
       background: rgba(224, 189, 107, .07);
     }
 
+    /* One-shot pulse the render a seat first becomes active — .seat has
+       overflow:hidden, so this must stay inset or it gets clipped. */
+    .seat.turn-start { animation: turnPulse .7s ease-out; }
+
+    @keyframes turnPulse {
+      0% { box-shadow: inset 0 0 0 0 rgba(224, 189, 107, .65); }
+      55% { box-shadow: inset 0 0 0 3px rgba(224, 189, 107, .45); }
+      100% { box-shadow: inset 0 0 0 0 rgba(224, 189, 107, 0); }
+    }
+
     .seat.finished {
       border-color: rgba(131, 216, 164, .38);
       background: rgba(131, 216, 164, .07);
@@ -1003,6 +1013,15 @@
       overflow: hidden;
     }
 
+    /* Plays once, the render your turn actually starts — signals "go" */
+    .player-panel.turn-start { animation: turnGlowPanel .8s ease-out; }
+
+    @keyframes turnGlowPanel {
+      0% { box-shadow: 0 -12px 40px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.05), inset 0 0 0 0 rgba(224,189,107,.5); }
+      55% { box-shadow: 0 -12px 40px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.05), inset 0 0 0 3px rgba(224,189,107,.38); }
+      100% { box-shadow: 0 -12px 40px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.05), inset 0 0 0 0 rgba(224,189,107,0); }
+    }
+
     .player-head {
       display: flex;
       justify-content: space-between;
@@ -1084,15 +1103,32 @@
 
     .card.ghosted { opacity: .5; filter: grayscale(.3); }
 
+    /* A card leaving the hand toward the pile — plays once, then the play commits */
+    .card.card-exit {
+      animation: cardExit .16s ease-in both;
+      pointer-events: none;
+    }
+
+    @keyframes cardExit {
+      from { transform: translateY(-18px) scale(1); opacity: 1; }
+      to { transform: translateY(-46px) scale(.86); opacity: 0; }
+    }
+
     .card.played {
       width: clamp(44px, 11.5vw, 60px);
       height: calc(clamp(44px, 11.5vw, 60px) * 1.42);
       box-shadow: 0 12px 25px rgba(0,0,0,.3);
-      animation: cardIn .2s ease both;
+    }
+
+    /* Only the render that actually introduces a new pile plays this —
+       re-renders that leave the pile unchanged (selecting a card, sorting)
+       must not replay it. */
+    .card.played.enter {
+      animation: cardIn .22s cubic-bezier(.2,.8,.3,1.1) both;
     }
 
     @keyframes cardIn {
-      from { transform: translateY(10px) scale(.94); opacity: 0; }
+      from { transform: translateY(14px) scale(.9); opacity: 0; }
       to { transform: translateY(0) scale(1); opacity: 1; }
     }
 
@@ -1292,6 +1328,15 @@
       .brand-block { padding-top: 12px; }
       .brand-title { margin: 12px 0 6px; }
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card.played.enter, .card.card-exit, .seat.turn-start, .player-panel.turn-start {
+        animation: none !important;
+      }
+      .card, .action-btn, .menu-button, .card.selectable:active {
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1341,6 +1386,8 @@
     let actionLock = false;
     let sortMode = 'rank';
     let roomRecoveryVersion = 0;
+    let lastPileSignature = null;
+    let lastTurnSignature = null;
     let hotseatConfig = { humanCount: 4, playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'] };
     let multiplayerServerUrl = cleanServerUrl(localStorage.getItem(MP_BACKEND_KEY) || DEFAULT_MULTIPLAYER_SERVER_URL);
     let multiplayer = createMultiplayerState();
@@ -1954,6 +2001,8 @@
       selected.clear();
       actionLock = false;
       sortMode = 'rank';
+      lastPileSignature = null;
+      lastTurnSignature = null;
       game = createGame({ mode, humanCount: hotseatConfig.humanCount, playerNames: hotseatConfig.playerNames });
       screen = 'game';
       modal = null;
@@ -2247,6 +2296,9 @@
     }
 
     function render() {
+      const previousHandScroll = app.querySelector('.hand-scroll');
+      const savedScrollLeft = previousHandScroll ? previousHandScroll.scrollLeft : null;
+
       if (screen === 'menu') app.innerHTML = renderMenu();
       if (screen === 'hotseatSetup') app.innerHTML = renderHotseatSetup();
       if (screen === 'friendsMenu') app.innerHTML = renderFriendsMenu();
@@ -2257,6 +2309,11 @@
       if (screen === 'rules') app.innerHTML = renderRulesScreen();
       bindEvents();
       if (modal) renderModal();
+
+      if (savedScrollLeft !== null) {
+        const nextHandScroll = app.querySelector('.hand-scroll');
+        if (nextHandScroll) nextHandScroll.scrollLeft = savedScrollLeft;
+      }
     }
 
     function renderMenu() {
@@ -2570,6 +2627,16 @@
         : pile
           ? `${pile.playerName || 'Last player'} controls the pile`
           : (state && state.openingRequired ? 'Opening lead must include 3♠.' : 'Lead with any legal combo.');
+
+      const pileCards = pile ? pile.cards : null;
+      const pileKey = pileCards ? pileCards.map(c => c.id).sort().join(',') : '';
+      const pileIsNew = pileKey !== lastPileSignature;
+      lastPileSignature = pileKey;
+
+      const turnKey = `${multiplayer.seat}:${state ? state.activeSeat : null}:${roundOver}`;
+      const turnJustChanged = turnKey !== lastTurnSignature;
+      lastTurnSignature = turnKey;
+
       return `
         <main class="screen game-screen">
           <header class="top-bar">
@@ -2579,7 +2646,7 @@
           </header>
 
           <section class="opponents">
-            ${players.filter(p => p.seat !== multiplayer.seat).map(p => renderNetworkSeat(p, state && state.activeSeat === p.seat)).join('')}
+            ${players.filter(p => p.seat !== multiplayer.seat).map(p => renderNetworkSeat(p, state && state.activeSeat === p.seat, turnJustChanged && state && state.activeSeat === p.seat)).join('')}
           </section>
 
           <section class="table-zone">
@@ -2588,13 +2655,13 @@
               <div class="combo-chip">${pile ? escapeHtml(pile.label) : 'Open Lead'}</div>
             </div>
             <div class="pile-wrap">
-              ${pile && pile.cards ? `<div class="played-cards">${pile.cards.map(c => renderCard(c, { played: true })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${state && state.openingRequired ? 'Opening play must include 3♠.' : 'Lead with any legal combo.'}</span></div>`}
+              ${pileCards ? `<div class="played-cards">${pileCards.map((c, i) => renderCard(c, { played: true, enter: pileIsNew, delayIndex: i })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${state && state.openingRequired ? 'Opening play must include 3♠.' : 'Lead with any legal combo.'}</span></div>`}
             </div>
             ${resultRows}
             <div class="log-strip">${(state && state.log ? state.log : multiplayer.log).slice(0, 8).map(item => `<div class="log-item">${escapeHtml(item)}</div>`).join('')}</div>
           </section>
 
-          <section class="player-panel">
+          <section class="player-panel${turnJustChanged && myTurn ? ' turn-start' : ''}">
             <div class="player-head">
               <div><strong>${escapeHtml(me ? me.name : 'Your')} hand</strong> <span>${hand.length} cards · ${sortModeLabel()} · ${escapeHtml(handCopy)}</span></div>
               <div class="validation ${evalResult.ok ? 'ok' : (selectedCount ? 'bad' : '')}">${escapeHtml(evalResult.reason)}</div>
@@ -2624,9 +2691,10 @@
       return `<div class="result-list" style="margin:10px 0 0;">${rows}</div>`;
     }
 
-    function renderNetworkSeat(p, active) {
+    function renderNetworkSeat(p, active, justActivated = false) {
       const classes = ['seat'];
       if (active) classes.push('active');
+      if (justActivated) classes.push('turn-start');
       if (p.passed) classes.push('passed');
       if (p.finished) classes.push('finished');
       if (p.type !== 'bot' && p.connected === false) classes.push('disconnected');
@@ -2716,6 +2784,15 @@
       const modeLabel = game.mode === 'hotseat' ? 'Hot Seat' : 'Solo';
       const scoreLabel = handOwner ? handOwner.score : '—';
 
+      const pileCards = game.currentLead ? game.currentLead.cards : null;
+      const pileKey = pileCards ? pileCards.map(c => c.id).sort().join(',') : '';
+      const pileIsNew = pileKey !== lastPileSignature;
+      lastPileSignature = pileKey;
+
+      const turnKey = `${handOwnerIndex}:${game.activeIndex}:${game.roundOver}`;
+      const turnJustChanged = turnKey !== lastTurnSignature;
+      lastTurnSignature = turnKey;
+
       return `
         <main class="screen game-screen">
           <header class="top-bar">
@@ -2725,7 +2802,7 @@
           </header>
 
           <section class="opponents ${seats.length === 4 ? 'four' : ''}">
-            ${seats.map(({ p, i }) => renderSeat(p, i)).join('')}
+            ${seats.map(({ p, i }) => renderSeat(p, i, turnJustChanged && game.activeIndex === i)).join('')}
           </section>
 
           <section class="table-zone">
@@ -2734,12 +2811,12 @@
               <div class="combo-chip">${centerLabel}</div>
             </div>
             <div class="pile-wrap">
-              ${game.currentLead ? `<div class="played-cards">${game.currentLead.cards.map(c => renderCard(c, { played: true })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${game.openingRequired ? 'Opening play must include 3♠.' : 'Lead with any legal combo.'}</span></div>`}
+              ${pileCards ? `<div class="played-cards">${pileCards.map((c, i) => renderCard(c, { played: true, enter: pileIsNew, delayIndex: i })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${game.openingRequired ? 'Opening play must include 3♠.' : 'Lead with any legal combo.'}</span></div>`}
             </div>
             <div class="log-strip">${game.log.slice(0, 8).map(item => `<div class="log-item">${escapeHtml(item)}</div>`).join('')}</div>
           </section>
 
-          <section class="player-panel">
+          <section class="player-panel${turnJustChanged && isHumanTurn ? ' turn-start' : ''}">
             ${handOwner ? `
               <div class="player-head">
                 <div><strong>${escapeHtml(handOwner.name)}'s hand</strong> <span>${handOwner.hand.length} cards · ${sortModeLabel()}</span></div>
@@ -2762,9 +2839,10 @@
         </main>`;
     }
 
-    function renderSeat(p, index) {
+    function renderSeat(p, index, justActivated = false) {
       const classes = ['seat'];
       if (game.activeIndex === index) classes.push('active');
+      if (justActivated) classes.push('turn-start');
       if (p.passed) classes.push('passed');
       if (p.finished) classes.push('finished');
       const status = p.finished ? ordinal(p.place) : p.passed ? 'Passed' : `${p.hand.length} cards`;
@@ -2784,9 +2862,13 @@
       const classes = ['card', color];
       if (opts.selected) classes.push('selected');
       if (opts.played) classes.push('played');
+      if (opts.played && opts.enter) classes.push('enter');
       if (opts.selectable && !opts.played) classes.push('selectable');
       if (opts.ghosted) classes.push('ghosted');
       const attrs = opts.played ? '' : `data-card="${card.id}" role="button" aria-label="${cardLong(card)}"`;
+      const style = opts.played && opts.enter && opts.delayIndex
+        ? ` style="animation-delay:${Math.min(opts.delayIndex, 5) * 35}ms"`
+        : '';
       const sym = SUIT_SYMBOL[card.suit];
       const rank = card.rank;
 
@@ -2816,7 +2898,7 @@
         center = `<span class="pips">${pips}</span>`;
       }
 
-      return `<div class="${classes.join(' ')}" ${attrs}>${corner('tl')}<span class="card-face">${center}</span>${corner('br')}</div>`;
+      return `<div class="${classes.join(' ')}" ${attrs}${style}>${corner('tl')}<span class="card-face">${center}</span>${corner('br')}</div>`;
     }
 
     function sortModeLabel() {
@@ -3007,11 +3089,26 @@
         return;
       }
       const cards = selectedCardsFor(active);
-      selected.clear();
-      playMove(game.activeIndex, cards);
-      if (isHotSeatGame()) prepareHotSeatPrivacy();
-      render();
-      maybeBotTurn();
+      actionLock = true;
+      animateHandExit(cards.map(c => c.id), () => {
+        selected.clear();
+        playMove(game.activeIndex, cards);
+        if (isHotSeatGame()) prepareHotSeatPrivacy();
+        actionLock = false;
+        render();
+        maybeBotTurn();
+      });
+    }
+
+    // Lets the tapped cards lift and fade in place before the state
+    // mutation that removes them from the hand actually commits.
+    function animateHandExit(cardIds, onComplete) {
+      const nodes = cardIds.map(id => app.querySelector(`[data-card="${id}"]`)).filter(Boolean);
+      if (!nodes.length) { onComplete(); return; }
+      nodes.forEach(node => node.classList.add('card-exit'));
+      app.querySelectorAll('[data-action="play"], [data-action="networkPlay"], [data-action="pass"], [data-action="networkPass"]')
+        .forEach(btn => { btn.disabled = true; });
+      setTimeout(onComplete, 170);
     }
 
     function humanPass() {
@@ -3052,10 +3149,12 @@
       }
       const cardIds = selectedNetworkCards().map(c => c.id);
       if (!cardIds.length) return;
-      selected.clear();
       actionLock = true;
-      if (!sendMultiplayer('play', { cardIds })) actionLock = false;
-      render();
+      animateHandExit(cardIds, () => {
+        selected.clear();
+        if (!sendMultiplayer('play', { cardIds })) actionLock = false;
+        render();
+      });
     }
 
     function networkPassMove() {

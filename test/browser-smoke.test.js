@@ -131,6 +131,9 @@ async function loadBrowserGame(
   const app = {
     innerHTML: '',
     insertAdjacentHTML() {},
+    querySelector() {
+      return null;
+    },
     querySelectorAll(selector) {
       if (selector !== '[data-action]') return [];
       actions.clear();
