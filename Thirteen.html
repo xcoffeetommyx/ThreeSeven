@@ -1061,9 +1061,13 @@
       display: flex;
       min-width: max-content;
       align-items: end;
-      gap: 5px;
       min-height: calc(var(--card-h) + 22px);
     }
+
+    /* Default spacing for hands small enough to need no overlap.
+       applyHandFan() overrides this per-card via inline style once a
+       hand is wide enough to need a held-fan overlap to fit on screen. */
+    .hand-row .card + .card { margin-left: 5px; }
 
     /* ============ THE CARD ============ */
     .card {
@@ -1096,12 +1100,16 @@
       pointer-events: none;
     }
 
-    .card.selectable:active { transform: translateY(-4px) scale(.99); }
+    /* A fanned/overlapping hand stacks cards in DOM order, so a card
+       raised by a tap or a selection needs to jump above its
+       overlapping neighbors regardless of where it sits in the hand. */
+    .card.selectable:active { transform: translateY(-4px) scale(.99); z-index: 4; }
 
     .card.selected {
       transform: translateY(-18px);
       box-shadow: 0 20px 34px rgba(0,0,0,.38), 0 0 0 3px var(--gold);
       filter: saturate(1.05);
+      z-index: 5;
     }
 
     .card.ghosted { opacity: .5; filter: grayscale(.3); }
@@ -2315,6 +2323,7 @@
       if (screen === 'rules') app.innerHTML = renderRulesScreen();
       bindEvents();
       if (modal) renderModal();
+      applyHandFan();
 
       if (savedScrollLeft !== null) {
         const nextHandScroll = app.querySelector('.hand-scroll');
@@ -2322,6 +2331,31 @@
       }
 
       syncWakeLock();
+    }
+
+    const HAND_FAN_MIN_STEP = 24;
+
+    // Overlaps hand cards only as much as needed so the whole hand fits
+    // without horizontal scrolling. Small hands keep their normal
+    // spacing; a full 13-card hand fans down to a tappable, readable
+    // overlap instead of spilling off screen.
+    function applyHandFan() {
+      const handScroll = app.querySelector('.hand-scroll');
+      const handRow = handScroll ? handScroll.querySelector('.hand-row') : null;
+      if (!handRow) return;
+      const cards = [...handRow.children];
+      if (cards.length < 2) return;
+
+      const cardWidth = cards[0].getBoundingClientRect().width;
+      if (!cardWidth) return;
+      const availableWidth = handScroll.clientWidth;
+      if (handRow.scrollWidth <= availableWidth) return;
+
+      const step = Math.max(HAND_FAN_MIN_STEP, (availableWidth - cardWidth) / (cards.length - 1));
+      const overlapMargin = `${(step - cardWidth).toFixed(2)}px`;
+      for (let i = 1; i < cards.length; i += 1) {
+        cards[i].style.marginLeft = overlapMargin;
+      }
     }
 
     function renderMenu() {
@@ -3230,10 +3264,19 @@
       });
     }
 
+    function initHandFanResize() {
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(applyHandFan, 120);
+      });
+    }
+
     render();
     resumePersistedRoomSession();
     registerServiceWorker();
     initWakeLock();
+    initHandFanResize();
   })();
   </script>
 </body>

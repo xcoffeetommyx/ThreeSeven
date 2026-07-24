@@ -162,7 +162,11 @@ async function loadBrowserGame(
         if (id === 'app') return app;
         if (id === 'toast') return toast;
         return null;
-      }
+      },
+      addEventListener() {}
+    },
+    window: {
+      addEventListener() {}
     },
     localStorage: {
       getItem(key) {
