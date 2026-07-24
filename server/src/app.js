@@ -6,17 +6,19 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { RoomError, RoomStore, cleanClientId, cleanPlayerName } from './room-store.js';
 
 const DEFAULT_GAME_FILE = fileURLToPath(new URL('../../Thirteen.html', import.meta.url));
+const DEFAULT_RULES_FILE = fileURLToPath(new URL('../../shared/rules.js', import.meta.url));
 const MAX_BODY_BYTES = 16 * 1024;
 
 export function createThirteenServer({
   host = '0.0.0.0',
   port = 4313,
   gameFile = DEFAULT_GAME_FILE,
+  rulesFile = DEFAULT_RULES_FILE,
   roomStore = new RoomStore()
 } = {}) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES });
   const http = createHttpServer((request, response) => {
-    handleHttp(request, response, { gameFile, roomStore }).catch(error => {
+    handleHttp(request, response, { gameFile, rulesFile, roomStore }).catch(error => {
       sendError(response, error);
     });
   });
@@ -83,7 +85,7 @@ export function createThirteenServer({
     roomStore,
     http,
     async listen() {
-      await access(gameFile);
+      await Promise.all([access(gameFile), access(rulesFile)]);
       await new Promise((resolve, reject) => {
         http.once('error', reject);
         http.listen(port, host, resolve);
@@ -101,7 +103,7 @@ export function createThirteenServer({
   };
 }
 
-async function handleHttp(request, response, { gameFile, roomStore }) {
+async function handleHttp(request, response, { gameFile, rulesFile, roomStore }) {
   const url = new URL(request.url, 'http://thirteen.local');
 
   if (request.method === 'GET' && url.pathname === '/health') {
@@ -118,6 +120,15 @@ async function handleHttp(request, response, { gameFile, roomStore }) {
       'cache-control': 'no-cache'
     });
     createReadStream(gameFile).pipe(response);
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/shared/rules.js') {
+    response.writeHead(200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-cache'
+    });
+    createReadStream(rulesFile).pipe(response);
     return;
   }
 

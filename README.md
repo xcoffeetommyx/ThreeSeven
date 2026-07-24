@@ -1,15 +1,17 @@
 # Thirteen
 
 Thirteen is a browser implementation of the Vietnamese climbing-card game
-Tiến Lên. The current game is delivered as one self-contained HTML file and is
-being prepared for a companion server that will support private multiplayer
-tables on a LAN, through Tailscale, and eventually through an explicitly
-enabled public endpoint.
+Tiến Lên. The current game is delivered as an HTML entry point with a shared
+rules module and is being prepared for a companion server that will support
+private multiplayer tables on a LAN, through Tailscale, and eventually through
+an explicitly enabled public endpoint.
 
 ## Current playable build
 
 The first documented project artifact is [`Thirteen.html`](./Thirteen.html).
-It currently includes:
+It loads [`shared/rules.js`](./shared/rules.js), which is usable by both a
+classic browser script and the Node server. The playable build currently
+includes:
 
 - solo play against three computer opponents;
 - two-to-four-player pass-and-play with private handoff screens;
@@ -17,8 +19,8 @@ It currently includes:
 - room-code lobby and WebSocket client flows awaiting a companion backend;
 - responsive mobile presentation, local statistics, rules, hints, and sorting.
 
-No build step is required. Open `Thirteen.html` directly, or serve the folder
-locally:
+No build step is required. Keep the repository files together and open
+`Thirteen.html` directly, or serve the folder locally:
 
 ```bash
 python3 -m http.server 8080
@@ -48,9 +50,10 @@ authoritative protocol and privacy invariants.
 
 The first server patch implements static game delivery, health reporting,
 private room creation and joining, authenticated WebSocket lobby connections,
-readiness, and host/start validation. Match play deliberately remains disabled
-until the existing rules are captured in tests and extracted into a shared
-module.
+readiness, and host/start validation. The card and combination rules are now
+captured in characterization tests and extracted for browser/server reuse.
+Match play remains disabled until the next patch adds authoritative match state
+transitions around those rules.
 
 Install dependencies and run it:
 
@@ -72,11 +75,13 @@ npm test
 
 ```text
 .
-├── Thirteen.html          # Existing self-contained playable game
+├── Thirteen.html          # Playable browser entry point
 ├── README.md
 ├── docs/
 │   ├── current-game.md    # Baseline behavior and technical inventory
 │   └── multiplayer-protocol.md
+├── shared/
+│   └── rules.js           # Canonical browser/server card rules
 ├── server/
 │   └── src/               # Companion HTTP/WebSocket server
 └── test/                  # Server and room privacy tests

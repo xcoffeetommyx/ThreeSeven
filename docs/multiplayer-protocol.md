@@ -1,9 +1,9 @@
 # Multiplayer protocol v1
 
 This document defines the first authoritative companion-server contract. The
-existing browser lobby uses compatible route and message names, but later
-patches will strengthen reconnect storage and move match rules into a shared
-module.
+existing browser lobby uses compatible route and message names. Card and
+combination rules now live in the shared module; later patches will strengthen
+reconnect storage and add authoritative match state transitions.
 
 ## Invariants
 
@@ -139,7 +139,7 @@ lobby payload for each socket rather than broadcasting one serialized object.
 
 #### `match_state`
 
-This message will be implemented after rules extraction:
+This message will be implemented by the authoritative match-state patch:
 
 ```json
 {

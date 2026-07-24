@@ -19,7 +19,14 @@ test('serves health, the game, and an authenticated lobby', async t => {
 
   const gameResponse = await fetch(`${origin}/`);
   assert.equal(gameResponse.status, 200);
-  assert.match(await gameResponse.text(), /<title>13 — Tiến Lên<\/title>/);
+  const gameHtml = await gameResponse.text();
+  assert.match(gameHtml, /<title>13 — Tiến Lên<\/title>/);
+  assert.match(gameHtml, /src="\.\/shared\/rules\.js"/);
+
+  const rulesResponse = await fetch(`${origin}/shared/rules.js`);
+  assert.equal(rulesResponse.status, 200);
+  assert.match(rulesResponse.headers.get('content-type'), /^text\/javascript/);
+  assert.match(await rulesResponse.text(), /root\.ThirteenRules = rules/);
 
   const hostSession = await postJson(`${origin}/api/rooms`, {
     clientId: 'client_host_test',

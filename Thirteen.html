@@ -1285,16 +1285,28 @@
   <div id="app" class="app"></div>
   <div id="toast" class="toast"></div>
 
+  <script src="./shared/rules.js"></script>
   <script>
   (() => {
     'use strict';
 
-    const RANKS = ['3','4','5','6','7','8','9','10','J','Q','K','A','2'];
-    const SUITS = ['S','C','D','H'];
-    const SUIT_SYMBOL = { S: '♠', C: '♣', D: '♦', H: '♥' };
-    const SUIT_NAME = { S: 'Spades', C: 'Clubs', D: 'Diamonds', H: 'Hearts' };
-    const SUIT_VALUE = { S: 0, C: 1, D: 2, H: 3 };
-    const SCORE_BY_PLACE = [3, 1, 0, -2];
+    const {
+      SUIT_SYMBOL,
+      SCORE_BY_PLACE,
+      cardLong,
+      makeDeck,
+      shuffle,
+      sortCards,
+      comboStrength,
+      detectCombo,
+      currentHasTwos,
+      canBeat,
+      comboDescription,
+      comboShort,
+      getLegalMoves,
+      isTwoCombo,
+      moveCost
+    } = globalThis.ThirteenRules;
     const STORAGE_KEY = 'thirteen.phase1.stats.v1';
     const MP_CLIENT_KEY = 'thirteen.multiplayer.client.v1';
     const MP_NAME_KEY = 'thirteen.multiplayer.name.v1';
@@ -1719,156 +1731,6 @@
       toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
     }
 
-    function cardValue(card) {
-      return card.rankValue * 4 + SUIT_VALUE[card.suit];
-    }
-
-    function cardLabel(card) {
-      return `${card.rank}${SUIT_SYMBOL[card.suit]}`;
-    }
-
-    function cardLong(card) {
-      return `${card.rank} of ${SUIT_NAME[card.suit]}`;
-    }
-
-    function makeDeck() {
-      const deck = [];
-      for (const rank of RANKS) {
-        for (const suit of SUITS) {
-          deck.push({ id: `${rank}${suit}`, rank, suit, rankValue: RANKS.indexOf(rank) });
-        }
-      }
-      return deck;
-    }
-
-    function shuffle(deck) {
-      const d = deck.slice();
-      for (let i = d.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [d[i], d[j]] = [d[j], d[i]];
-      }
-      return d;
-    }
-
-    function sortCards(cards, mode = 'rank') {
-      const sorted = cards.slice();
-      if (mode === 'suit') {
-        sorted.sort((a, b) => SUIT_VALUE[a.suit] - SUIT_VALUE[b.suit] || a.rankValue - b.rankValue);
-      } else if (mode === 'combo') {
-        const counts = new Map();
-        for (const c of sorted) counts.set(c.rankValue, (counts.get(c.rankValue) || 0) + 1);
-        sorted.sort((a, b) => {
-          const ca = counts.get(a.rankValue);
-          const cb = counts.get(b.rankValue);
-          return cb - ca || a.rankValue - b.rankValue || SUIT_VALUE[a.suit] - SUIT_VALUE[b.suit];
-        });
-      } else {
-        sorted.sort((a, b) => a.rankValue - b.rankValue || SUIT_VALUE[a.suit] - SUIT_VALUE[b.suit]);
-      }
-      return sorted;
-    }
-
-    function groupByRank(cards) {
-      const map = new Map();
-      for (const c of cards) {
-        if (!map.has(c.rankValue)) map.set(c.rankValue, []);
-        map.get(c.rankValue).push(c);
-      }
-      for (const group of map.values()) group.sort((a, b) => SUIT_VALUE[a.suit] - SUIT_VALUE[b.suit]);
-      return map;
-    }
-
-    function highSuit(cards) {
-      return Math.max(...cards.map(c => SUIT_VALUE[c.suit]));
-    }
-
-    function comboStrength(combo) {
-      return combo.highRank * 4 + combo.highSuit;
-    }
-
-    function detectCombo(cards) {
-      if (!cards || !cards.length) return null;
-      const sorted = sortCards(cards, 'rank');
-      const n = sorted.length;
-      const ranks = sorted.map(c => c.rankValue);
-      const rankSet = [...new Set(ranks)];
-      const groups = groupByRank(sorted);
-      const counts = [...groups.values()].map(g => g.length).sort((a, b) => b - a);
-
-      if (n === 1) {
-        return { type: 'single', cards: sorted, count: 1, highRank: sorted[0].rankValue, highSuit: SUIT_VALUE[sorted[0].suit], label: 'Single' };
-      }
-
-      if (rankSet.length === 1 && n === 2) {
-        return { type: 'pair', cards: sorted, count: 2, highRank: rankSet[0], highSuit: highSuit(sorted), label: 'Pair' };
-      }
-
-      if (rankSet.length === 1 && n === 3) {
-        return { type: 'triple', cards: sorted, count: 3, highRank: rankSet[0], highSuit: highSuit(sorted), label: 'Triple' };
-      }
-
-      if (rankSet.length === 1 && n === 4) {
-        return { type: 'four', cards: sorted, count: 4, highRank: rankSet[0], highSuit: 3, label: 'Four of a Kind', bomb: true };
-      }
-
-      if (n >= 3 && rankSet.length === n && !ranks.includes(12) && isConsecutive(rankSet)) {
-        const highRank = Math.max(...rankSet);
-        const highCards = sorted.filter(c => c.rankValue === highRank);
-        return { type: 'straight', cards: sorted, count: n, highRank, highSuit: highSuit(highCards), label: `${n}-Card Straight` };
-      }
-
-      if (n >= 6 && n % 2 === 0 && !rankSet.includes(12) && counts.every(c => c === 2) && isConsecutive(rankSet)) {
-        const highRank = Math.max(...rankSet);
-        const highCards = sorted.filter(c => c.rankValue === highRank);
-        const pairs = n / 2;
-        return { type: 'pairSeq', cards: sorted, count: n, pairCount: pairs, highRank, highSuit: highSuit(highCards), label: `${pairs} Pair Run`, bomb: true };
-      }
-
-      return null;
-    }
-
-    function isConsecutive(values) {
-      const v = values.slice().sort((a, b) => a - b);
-      for (let i = 1; i < v.length; i++) if (v[i] !== v[i - 1] + 1) return false;
-      return true;
-    }
-
-    function currentHasTwos(combo) {
-      return combo && combo.highRank === 12 && ['single', 'pair', 'triple'].includes(combo.type);
-    }
-
-    function canChop(candidate, current) {
-      if (!candidate || !current || !currentHasTwos(current)) return false;
-      if (candidate.type === 'four') return current.type === 'single' || current.type === 'pair';
-      if (candidate.type === 'pairSeq') {
-        if (current.type === 'single') return candidate.pairCount >= 3;
-        if (current.type === 'pair') return candidate.pairCount >= 4;
-        if (current.type === 'triple') return candidate.pairCount >= 5;
-      }
-      return false;
-    }
-
-    function canBeat(candidate, current) {
-      if (!candidate) return false;
-      if (!current) return true;
-      if (canChop(candidate, current)) return true;
-      if (candidate.type !== current.type) return false;
-      if (candidate.count !== current.count) return false;
-      return comboStrength(candidate) > comboStrength(current);
-    }
-
-    function comboDescription(combo) {
-      if (!combo) return 'Lead any legal play';
-      const high = RANKS[combo.highRank];
-      if (combo.type === 'single') return `Single ${high}`;
-      if (combo.type === 'pair') return `Pair of ${high}s`;
-      if (combo.type === 'triple') return `Triple ${high}s`;
-      if (combo.type === 'four') return `Four ${high}s`;
-      if (combo.type === 'straight') return `${combo.count}-card straight to ${high}`;
-      if (combo.type === 'pairSeq') return `${combo.pairCount} pair run to ${high}`;
-      return combo.label;
-    }
-
     function selectedCardsFor(player) {
       return player.hand.filter(c => selected.has(c.id));
     }
@@ -2113,7 +1975,6 @@
       game.currentLead = { playerIndex, cards: sortCards(cards, 'rank'), combo };
       if (game.openingRequired) game.openingRequired = false;
 
-      const chop = currentHasTwos(game.currentLead.combo) ? false : false;
       const text = `${player.name} played ${comboDescription(combo)}.`;
       game.lastMoveText = text;
       game.log.unshift(`${player.name}: ${comboShort(combo)}`);
@@ -2142,62 +2003,8 @@
       }
     }
 
-    function comboShort(combo) {
-      if (!combo) return '';
-      if (combo.type === 'single') return cardLabel(combo.cards[0]);
-      if (combo.type === 'pair') return `Pair ${RANKS[combo.highRank]}`;
-      if (combo.type === 'triple') return `Triple ${RANKS[combo.highRank]}`;
-      if (combo.type === 'four') return `Bomb ${RANKS[combo.highRank]}`;
-      if (combo.type === 'straight') return `Run ×${combo.count}`;
-      if (combo.type === 'pairSeq') return `Pair Run ×${combo.pairCount}`;
-      return combo.label;
-    }
-
     function ordinal(n) {
       return n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`;
-    }
-
-    function getAllCombos(hand) {
-      const combos = [];
-      const n = hand.length;
-      const max = 1 << n;
-      for (let mask = 1; mask < max; mask++) {
-        const cards = [];
-        for (let i = 0; i < n; i++) if (mask & (1 << i)) cards.push(hand[i]);
-        const combo = detectCombo(cards);
-        if (combo) combos.push(combo);
-      }
-      return combos;
-    }
-
-    function getLegalMoves(hand, currentCombo, require3S = false) {
-      const seen = new Set();
-      return getAllCombos(hand).filter(combo => {
-        const key = combo.cards.map(c => c.id).sort().join(',');
-        if (seen.has(key)) return false;
-        seen.add(key);
-        if (require3S && !combo.cards.some(c => c.id === '3S')) return false;
-        return canBeat(combo, currentCombo);
-      });
-    }
-
-    function isBombCombo(combo) {
-      return combo && (combo.type === 'four' || combo.type === 'pairSeq');
-    }
-
-    function isTwoCombo(combo) {
-      return combo && combo.highRank === 12 && ['single', 'pair', 'triple'].includes(combo.type);
-    }
-
-    function moveCost(combo, player) {
-      let cost = comboStrength(combo);
-      if (combo.type === 'four') cost += 380;
-      if (combo.type === 'pairSeq' && combo.pairCount >= 3) cost += 160;
-      if (combo.highRank === 12) cost += 170;
-      if (combo.count >= 3) cost -= player.hand.length <= 6 ? combo.count * 24 : combo.count * 8;
-      if (player.style === 'pressure') cost -= combo.count * 10;
-      if (player.style === 'patient' && (combo.type === 'four' || combo.highRank === 12)) cost += 80;
-      return cost;
     }
 
     function leadMoveScore(combo, player) {
