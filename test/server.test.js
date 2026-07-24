@@ -29,6 +29,30 @@ test('serves health, the game, and an authenticated lobby', async t => {
   assert.match(rulesResponse.headers.get('content-type'), /^text\/javascript/);
   assert.match(await rulesResponse.text(), /root\.ThirteenRules = rules/);
 
+  const manifestResponse = await fetch(`${origin}/manifest.json`);
+  assert.equal(manifestResponse.status, 200);
+  assert.match(manifestResponse.headers.get('content-type'), /^application\/manifest\+json/);
+  const manifest = await manifestResponse.json();
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.icons.length >= 2);
+
+  const swResponse = await fetch(`${origin}/sw.js`);
+  assert.equal(swResponse.status, 200);
+  assert.match(swResponse.headers.get('content-type'), /^text\/javascript/);
+  assert.equal(swResponse.headers.get('service-worker-allowed'), '/');
+  assert.match(await swResponse.text(), /addEventListener\('install'/);
+
+  const faviconResponse = await fetch(`${origin}/favicon.ico`);
+  assert.equal(faviconResponse.status, 200);
+  assert.equal(faviconResponse.headers.get('content-type'), 'image/x-icon');
+
+  const iconResponse = await fetch(`${origin}/icons/icon-512.png`);
+  assert.equal(iconResponse.status, 200);
+  assert.equal(iconResponse.headers.get('content-type'), 'image/png');
+
+  const unknownIconResponse = await fetch(`${origin}/icons/nonexistent.png`);
+  assert.equal(unknownIconResponse.status, 404);
+
   const hostSession = await postJson(`${origin}/api/rooms`, {
     clientId: 'client_host_test',
     name: 'Host'

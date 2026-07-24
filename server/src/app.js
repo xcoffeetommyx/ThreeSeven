@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { access } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { MatchEngine } from './match-engine.js';
@@ -8,6 +9,19 @@ import { RoomError, RoomStore, cleanClientId, cleanPlayerName } from './room-sto
 
 const DEFAULT_GAME_FILE = fileURLToPath(new URL('../../Thirteen.html', import.meta.url));
 const DEFAULT_RULES_FILE = fileURLToPath(new URL('../../shared/rules.js', import.meta.url));
+const DEFAULT_MANIFEST_FILE = fileURLToPath(new URL('../../manifest.json', import.meta.url));
+const DEFAULT_SERVICE_WORKER_FILE = fileURLToPath(new URL('../../sw.js', import.meta.url));
+const DEFAULT_FAVICON_FILE = fileURLToPath(new URL('../../favicon.ico', import.meta.url));
+const DEFAULT_ICONS_DIR = fileURLToPath(new URL('../../icons/', import.meta.url));
+const ICON_FILES = new Set([
+  'icon-192.png',
+  'icon-512.png',
+  'icon-maskable-192.png',
+  'icon-maskable-512.png',
+  'apple-touch-icon.png',
+  'favicon-16.png',
+  'favicon-32.png'
+]);
 const MAX_BODY_BYTES = 16 * 1024;
 
 export function createThirteenServer({
@@ -15,6 +29,10 @@ export function createThirteenServer({
   port = 4313,
   gameFile = DEFAULT_GAME_FILE,
   rulesFile = DEFAULT_RULES_FILE,
+  manifestFile = DEFAULT_MANIFEST_FILE,
+  serviceWorkerFile = DEFAULT_SERVICE_WORKER_FILE,
+  faviconFile = DEFAULT_FAVICON_FILE,
+  iconsDir = DEFAULT_ICONS_DIR,
   roomStore = new RoomStore(),
   matchEngine = new MatchEngine(),
   snapshotStore = null,
@@ -26,7 +44,15 @@ export function createThirteenServer({
     : null;
   cleanupTimer?.unref();
   const http = createHttpServer((request, response) => {
-    handleHttp(request, response, { gameFile, rulesFile, roomStore }).catch(error => {
+    handleHttp(request, response, {
+      gameFile,
+      rulesFile,
+      manifestFile,
+      serviceWorkerFile,
+      faviconFile,
+      iconsDir,
+      roomStore
+    }).catch(error => {
       sendError(response, error);
     });
   });
@@ -100,7 +126,13 @@ export function createThirteenServer({
     matchEngine,
     http,
     async listen() {
-      await Promise.all([access(gameFile), access(rulesFile)]);
+      await Promise.all([
+        access(gameFile),
+        access(rulesFile),
+        access(manifestFile),
+        access(serviceWorkerFile),
+        access(faviconFile)
+      ]);
       await new Promise((resolve, reject) => {
         http.once('error', reject);
         http.listen(port, host, resolve);
@@ -128,7 +160,15 @@ export function createThirteenServer({
   };
 }
 
-async function handleHttp(request, response, { gameFile, rulesFile, roomStore }) {
+async function handleHttp(request, response, {
+  gameFile,
+  rulesFile,
+  manifestFile,
+  serviceWorkerFile,
+  faviconFile,
+  iconsDir,
+  roomStore
+}) {
   const url = new URL(request.url, 'http://thirteen.local');
 
   if (request.method === 'GET' && url.pathname === '/health') {
@@ -154,6 +194,44 @@ async function handleHttp(request, response, { gameFile, rulesFile, roomStore })
       'cache-control': 'no-cache'
     });
     createReadStream(rulesFile).pipe(response);
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/manifest.json') {
+    response.writeHead(200, {
+      'content-type': 'application/manifest+json; charset=utf-8',
+      'cache-control': 'no-cache'
+    });
+    createReadStream(manifestFile).pipe(response);
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/sw.js') {
+    response.writeHead(200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-cache',
+      'service-worker-allowed': '/'
+    });
+    createReadStream(serviceWorkerFile).pipe(response);
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/favicon.ico') {
+    response.writeHead(200, {
+      'content-type': 'image/x-icon',
+      'cache-control': 'public, max-age=86400'
+    });
+    createReadStream(faviconFile).pipe(response);
+    return;
+  }
+
+  const iconMatch = url.pathname.match(/^\/icons\/([A-Za-z0-9_-]+\.png)$/);
+  if (request.method === 'GET' && iconMatch && ICON_FILES.has(iconMatch[1])) {
+    response.writeHead(200, {
+      'content-type': 'image/png',
+      'cache-control': 'public, max-age=86400'
+    });
+    createReadStream(join(iconsDir, iconMatch[1])).pipe(response);
     return;
   }
 

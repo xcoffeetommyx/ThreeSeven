@@ -108,11 +108,41 @@ recreating the container restores every unexpired room and match from that
 volume. Override `HOST`, `PORT`, or `DB_FILE` via the `environment:` block in
 [`docker-compose.yml`](./docker-compose.yml) if needed.
 
+## Progressive Web App
+
+The companion server serves a complete, installable app shell: a
+[`manifest.json`](./manifest.json), a [`sw.js`](./sw.js) service worker, and a
+brand icon set under [`icons/`](./icons). A player who opens the server's
+origin gets an install prompt (Android/desktop Chrome) or can use "Add to Home
+Screen" (iOS Safari) to get a standalone app with no browser chrome, its own
+home-screen icon, and a locked portrait orientation.
+
+The service worker precaches the static shell (`Thirteen.html`,
+`shared/rules.js`, the manifest, and the icon set) and serves it network-first
+with a cache fallback, so Solo and Hot Seat remain playable offline; it never
+intercepts `/api/*` or `/health`, so multiplayer traffic always hits the
+network. It updates in the background on every online load and never forces a
+mid-session reload.
+
+Because the manifest's `start_url` and `scope` are both `/`, and the service
+worker registers at `/sw.js`, the app must be installed from the same origin
+that serves the game — i.e. install it directly from wherever the Docker
+container is reachable (LAN address, or a Tailscale Serve/Funnel HTTPS URL),
+rather than from a separately hosted copy such as GitHub Pages. Installability
+also requires HTTPS (or `localhost`), so a plain LAN `http://` address will
+run the game fine but won't offer the install prompt — use Tailscale Serve for
+a private HTTPS origin, or Funnel if you want it installable from outside
+your Tailscale network.
+
 ## Repository layout
 
 ```text
 .
 ├── Thirteen.html          # Playable browser entry point
+├── manifest.json          # PWA manifest
+├── sw.js                  # Service worker (offline shell, network-first)
+├── favicon.ico
+├── icons/                 # PWA + favicon icon set
 ├── README.md
 ├── Dockerfile
 ├── docker-compose.yml

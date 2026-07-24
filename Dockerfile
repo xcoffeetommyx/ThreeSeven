@@ -10,7 +10,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-COPY Thirteen.html ./Thirteen.html
+COPY Thirteen.html manifest.json sw.js favicon.ico ./
+COPY icons ./icons
 COPY shared ./shared
 COPY server ./server
 
