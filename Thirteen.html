@@ -1,0 +1,3128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#08120e" />
+  <title>13 — Tiến Lên</title>
+  <style>
+    :root {
+      color-scheme: dark;
+
+      /* Surround — warm near-black with a green undertone, like a card room in low light */
+      --surround-0: #060f0b;
+      --surround-1: #0a1611;
+      --surround-2: #0e2019;
+
+      /* Felt — deep heritage emerald, not neon */
+      --felt-0: #0c3627;
+      --felt-1: #135741;
+      --felt-2: #1a6a50;
+
+      /* Raised panels (the table rail / card menu stock) */
+      --panel: #102019;
+      --panel-2: #0b1811;
+      --rail: linear-gradient(180deg, #16281f, #0c1810);
+
+      /* Warm hairlines */
+      --line: rgba(232, 219, 190, 0.12);
+      --line-strong: rgba(232, 219, 190, 0.24);
+
+      /* Card stock + pips */
+      --ivory: #f5eeddff;
+      --ivory-2: #ebe0c6;
+      --card-red: #b4232f;
+      --card-black: #1b2621;
+
+      /* Brass accent, used with restraint */
+      --gold: #e0bd6b;
+      --gold-2: #cba552;
+      --gold-deep: #9a7a34;
+
+      /* Text on the dark surround */
+      --text: #f2ecdb;
+      --muted: #a9b6a8;
+      --dim: #718275;
+
+      --good: #83d8a4;
+      --warn: #e6c06a;
+      --bad: #e58079;
+
+      --shadow: 0 26px 70px rgba(0, 0, 0, 0.5);
+      --shadow-card: 0 10px 22px rgba(0, 0, 0, 0.42);
+
+      --radius-xl: 26px;
+      --radius-lg: 20px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px);
+
+      --card-w: clamp(50px, 13.4vw, 72px);
+      --card-h: calc(var(--card-w) * 1.42);
+
+      --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+      --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-card: Georgia, "Times New Roman", "Palatino Linotype", serif;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      min-height: 100%;
+      background: var(--surround-0);
+      color: var(--text);
+      font-family: var(--font-ui);
+      overflow-x: hidden;
+      touch-action: manipulation;
+    }
+
+    body {
+      min-height: 100svh;
+      background:
+        radial-gradient(120% 80% at 50% -8%, rgba(26, 106, 80, 0.20), transparent 55%),
+        radial-gradient(140% 120% at 50% 120%, rgba(0, 0, 0, 0.55), transparent 60%),
+        linear-gradient(180deg, #0a1611 0%, #060f0b 100%);
+    }
+
+    button, input, select { font: inherit; }
+    button { border: 0; color: inherit; cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: 0.42; }
+
+    h1, h2, h3 { font-family: var(--font-display); font-weight: 700; }
+
+    .app {
+      min-height: 100svh;
+      width: min(100%, 560px);
+      margin: 0 auto;
+      position: relative;
+    }
+
+    /* Fine felt weave over the whole surround */
+    .grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.5;
+      mix-blend-mode: soft-light;
+      background-image:
+        repeating-linear-gradient(45deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px),
+        repeating-linear-gradient(-45deg, rgba(0,0,0,.06) 0 1px, transparent 1px 3px);
+      background-size: 4px 4px, 4px 4px;
+    }
+
+    .screen {
+      min-height: 100svh;
+      padding: calc(16px + var(--safe-top)) 16px calc(18px + var(--safe-bottom));
+    }
+
+    /* ---------- Menu screens ---------- */
+    .menu-screen {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .menu-screen::before {
+      content: "";
+      position: absolute;
+      inset: -20% 10% auto 10%;
+      height: 420px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(224, 189, 107, 0.10), transparent 62%);
+      pointer-events: none;
+    }
+
+    .brand-block {
+      padding-top: 28px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--gold);
+      background: rgba(224, 189, 107, 0.08);
+      border: 1px solid rgba(224, 189, 107, 0.28);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 11px;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      font-weight: 700;
+      font-family: var(--font-ui);
+    }
+
+    .brand-title {
+      margin: 20px 0 8px;
+      display: flex;
+      align-items: end;
+      gap: 18px;
+      line-height: 0.8;
+    }
+
+    .brand-title .num {
+      font-family: var(--font-display);
+      font-size: clamp(96px, 30vw, 156px);
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+      padding-right: 10px;
+      font-weight: 700;
+      font-style: italic;
+      background: linear-gradient(180deg, #f4e3ab, var(--gold) 45%, var(--gold-deep));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 14px 40px rgba(0,0,0,.45);
+    }
+
+    .brand-title .wordmark { padding: 0 0 16px 4px; }
+
+    .wordmark strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: clamp(26px, 7.5vw, 36px);
+      line-height: 1;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .wordmark span {
+      display: block;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 12.5px;
+      letter-spacing: .06em;
+    }
+
+    .menu-copy {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+      margin: 0;
+      max-width: 34rem;
+    }
+
+    .screen-title {
+      font-family: var(--font-display);
+      font-size: clamp(34px, 10vw, 44px);
+      letter-spacing: -0.01em;
+      margin: 16px 0 8px;
+      color: var(--text);
+    }
+
+    /* The raised card-table rail that holds the menu actions */
+    .menu-card {
+      position: relative;
+      z-index: 2;
+      background: var(--rail);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.05);
+      border-radius: var(--radius-xl);
+      padding: 14px;
+    }
+
+    .menu-actions { display: grid; gap: 9px; }
+
+    .menu-button {
+      min-height: 62px;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 44px 1fr auto;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      padding: 11px 13px;
+      border-radius: 18px;
+      background: rgba(245, 238, 221, 0.04);
+      border: 1px solid var(--line);
+      transition: transform .15s ease, border-color .15s ease, background .15s ease;
+    }
+
+    .menu-button.primary {
+      background: linear-gradient(135deg, rgba(224, 189, 107, .18), rgba(224, 189, 107, .06));
+      border-color: rgba(224, 189, 107, .40);
+    }
+
+    .menu-button:active { transform: scale(.985); }
+
+    .menu-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: rgba(245, 238, 221, 0.06);
+      border: 1px solid var(--line);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+      font-size: 18px;
+      color: var(--gold);
+    }
+
+    .menu-button.primary .menu-icon {
+      background: linear-gradient(135deg, var(--gold), var(--gold-2));
+      color: #241a06;
+      border-color: transparent;
+    }
+
+    .menu-text strong {
+      display: block;
+      font-size: 15.5px;
+      letter-spacing: -0.01em;
+      font-family: var(--font-ui);
+      font-weight: 700;
+    }
+
+    .menu-text span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 3px;
+    }
+
+    .menu-tag {
+      color: var(--gold);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      font-weight: 800;
+      border: 1px solid rgba(224, 189, 107, .28);
+      background: rgba(224, 189, 107, .07);
+      border-radius: 999px;
+      padding: 6px 9px;
+      white-space: nowrap;
+    }
+
+    .menu-tag.muted {
+      color: var(--dim);
+      border-color: var(--line);
+      background: rgba(245, 238, 221, .03);
+    }
+
+    .menu-footer {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      color: var(--dim);
+      font-size: 11.5px;
+      padding: 0 4px;
+    }
+
+    .link-button {
+      background: transparent;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 8px 4px;
+      font-weight: 700;
+    }
+
+    /* ---------- Setup cards ---------- */
+    .setup-grid { display: grid; gap: 9px; margin-top: 10px; }
+
+    .setup-card {
+      background: rgba(245, 238, 221, 0.035);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 12px;
+    }
+
+    .setup-card h3 {
+      margin: 0 0 5px;
+      font-family: var(--font-display);
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .setup-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .segment-btn {
+      min-height: 46px;
+      border-radius: 14px;
+      background: rgba(245, 238, 221, .04);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-weight: 800;
+      font-family: var(--font-display);
+      font-size: 17px;
+    }
+
+    .segment-btn.active {
+      color: #241a06;
+      background: linear-gradient(135deg, var(--gold), var(--gold-2));
+      border-color: transparent;
+      box-shadow: 0 10px 26px rgba(224,189,107,.18);
+    }
+
+    .seat-preview {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .seat-preview-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 42px;
+      padding: 7px 10px;
+      border-radius: 14px;
+      background: rgba(245, 238, 221, .03);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .seat-preview-item.human { color: var(--text); }
+    .seat-preview-item.bot { color: var(--dim); }
+
+    .name-list { display: grid; gap: 8px; margin-top: 10px; }
+    .name-field { display: grid; gap: 5px; }
+
+    .name-field label {
+      color: var(--dim);
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .name-field input {
+      width: 100%;
+      min-height: 46px;
+      border-radius: 14px;
+      border: 1px solid var(--line-strong);
+      background: rgba(6, 12, 9, .5);
+      color: var(--text);
+      outline: none;
+      padding: 0 13px;
+      font: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+    }
+
+    .name-field input:focus {
+      border-color: rgba(224,189,107,.5);
+      box-shadow: 0 0 0 3px rgba(224,189,107,.14), inset 0 1px 0 rgba(255,255,255,.05);
+    }
+
+    /* ---------- Rooms / lobby ---------- */
+    .connection-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 16px;
+      border: 1px solid rgba(224, 189, 107, .22);
+      background: rgba(224, 189, 107, .06);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .connection-banner strong {
+      display: block;
+      color: var(--gold);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      margin-bottom: 2px;
+      font-family: var(--font-ui);
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      margin-top: 4px;
+      flex: 0 0 auto;
+      background: var(--gold);
+      box-shadow: 0 0 0 4px rgba(224, 189, 107, .12);
+    }
+
+    .room-code-card {
+      display: grid;
+      place-items: center;
+      min-height: 108px;
+      margin-top: 10px;
+      border-radius: 20px;
+      border: 1px solid rgba(224, 189, 107, .30);
+      background:
+        radial-gradient(circle at 50% 0%, rgba(224,189,107,.14), transparent 68%),
+        rgba(6, 12, 9, .45);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+    }
+
+    .room-code {
+      font-family: var(--font-display);
+      font-size: clamp(44px, 15vw, 74px);
+      line-height: .9;
+      font-weight: 700;
+      letter-spacing: .1em;
+      background: linear-gradient(180deg, #f4e3ab, var(--gold) 50%, var(--gold-deep));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .room-code-label {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .16em;
+    }
+
+    .room-input {
+      width: 100%;
+      min-height: 56px;
+      border-radius: 16px;
+      border: 1px solid var(--line-strong);
+      background: rgba(6, 12, 9, .55);
+      color: var(--text);
+      outline: none;
+      padding: 0 14px;
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      text-align: center;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+    }
+
+    .room-input:focus {
+      border-color: rgba(224,189,107,.5);
+      box-shadow: 0 0 0 3px rgba(224,189,107,.14), inset 0 1px 0 rgba(255,255,255,.05);
+    }
+
+    /* The connection-link field reads as a plain URL, not a headline */
+    input.room-input.plain {
+      font-family: var(--font-ui);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0;
+      text-transform: none;
+      text-align: left;
+      min-height: 48px;
+    }
+
+    .lobby-list { display: grid; gap: 8px; margin-top: 10px; }
+
+    .lobby-seat {
+      display: grid;
+      grid-template-columns: 36px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 54px;
+      padding: 9px 12px;
+      border-radius: 16px;
+      background: rgba(245, 238, 221, .035);
+      border: 1px solid var(--line);
+    }
+
+    .lobby-seat.self {
+      border-color: rgba(224,189,107,.34);
+      background: rgba(224,189,107,.06);
+    }
+
+    .lobby-seat.empty { opacity: .55; }
+
+    .lobby-seat strong {
+      display: block;
+      font-size: 14px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .lobby-seat span {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .ready-pill {
+      border-radius: 999px;
+      padding: 6px 9px;
+      color: var(--dim);
+      background: rgba(245, 238, 221, .03);
+      border: 1px solid var(--line);
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .ready-pill.ready {
+      color: var(--good);
+      border-color: rgba(131,216,164,.28);
+      background: rgba(131,216,164,.08);
+    }
+
+    .secondary-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    /* ---------- Handoff ---------- */
+    .handoff-screen {
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: calc(18px + var(--safe-top)) 16px calc(20px + var(--safe-bottom));
+      position: relative;
+      overflow: hidden;
+    }
+
+    .handoff-screen::before {
+      content: "";
+      position: absolute;
+      width: 420px;
+      height: 420px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(224,189,107,.14), transparent 64%);
+      top: 6%;
+      left: 50%;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    .handoff-card {
+      width: min(100%, 500px);
+      position: relative;
+      z-index: 1;
+      background: var(--rail);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--shadow);
+      border-radius: 30px;
+      padding: 22px 20px;
+      text-align: center;
+    }
+
+    .handoff-avatar {
+      width: 72px;
+      height: 72px;
+      margin: 4px auto 14px;
+      border-radius: 22px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--gold), var(--gold-2));
+      color: #241a06;
+      border: 1px solid rgba(255,255,255,.14);
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 22px;
+    }
+
+    .handoff-card h1 { margin: 0; font-size: 30px; letter-spacing: -0.01em; }
+
+    .handoff-card p {
+      margin: 9px auto 16px;
+      max-width: 27rem;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+
+    .privacy-note {
+      margin-top: 12px;
+      color: var(--dim);
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .opponents.four { grid-template-columns: repeat(4, 1fr); }
+
+    .hidden-hand-panel {
+      min-height: 112px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 18px;
+      color: var(--muted);
+    }
+
+    .hidden-hand-panel strong {
+      display: block;
+      color: var(--text);
+      font-size: 15px;
+      margin-bottom: 4px;
+      font-family: var(--font-display);
+    }
+
+    /* ---------- Game screen ---------- */
+    .game-screen {
+      display: grid;
+      grid-template-rows: auto auto 1fr auto auto;
+      gap: 10px;
+      padding-left: 10px;
+      padding-right: 10px;
+      overflow: hidden;
+    }
+
+    .top-bar {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: rgba(245, 238, 221, .05);
+      border: 1px solid var(--line);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 20px;
+    }
+
+    .game-title-small { min-width: 0; text-align: center; }
+
+    .game-title-small strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 15px;
+      letter-spacing: 0;
+    }
+
+    .game-title-small span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      margin-top: 2px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .score-pill {
+      min-width: 44px;
+      height: 44px;
+      padding: 0 10px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: rgba(224, 189, 107, .09);
+      border: 1px solid rgba(224, 189, 107, .28);
+      color: var(--gold);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .opponents {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .seat {
+      min-width: 0;
+      background: rgba(245, 238, 221, .035);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 9px;
+      display: grid;
+      gap: 7px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .seat.active {
+      border-color: rgba(224, 189, 107, .55);
+      box-shadow: 0 0 0 1px rgba(224, 189, 107, .18), 0 10px 30px rgba(224, 189, 107, .12);
+      background: rgba(224, 189, 107, .07);
+    }
+
+    .seat.finished {
+      border-color: rgba(131, 216, 164, .38);
+      background: rgba(131, 216, 164, .07);
+    }
+
+    .seat.passed:not(.finished) { opacity: .55; }
+
+    .seat-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+    .avatar {
+      width: 31px;
+      height: 31px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(224,189,107,.30), rgba(154,122,52,.24));
+      border: 1px solid rgba(255,255,255,.08);
+      color: #f4ecda;
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 700;
+      flex: 0 0 auto;
+    }
+
+    .seat-name { min-width: 0; flex: 1; }
+
+    .seat-name strong {
+      display: block;
+      font-size: 13px;
+      font-family: var(--font-ui);
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .seat-name span {
+      display: block;
+      color: var(--muted);
+      font-size: 10.5px;
+      margin-top: 1px;
+    }
+
+    .mini-cards {
+      height: 26px;
+      display: flex;
+      align-items: center;
+      padding-left: 4px;
+    }
+
+    /* Opponent hidden cards — a proper little patterned card back */
+    .card-back-mini {
+      width: 19px;
+      height: 26px;
+      margin-left: -7px;
+      border-radius: 4px;
+      background:
+        repeating-linear-gradient(45deg, rgba(224,189,107,.55) 0 1.5px, transparent 1.5px 4px),
+        repeating-linear-gradient(-45deg, rgba(224,189,107,.35) 0 1.5px, transparent 1.5px 4px),
+        linear-gradient(160deg, #123f30, #0c2a20);
+      border: 1px solid rgba(224,189,107,.55);
+      box-shadow: 0 3px 8px rgba(0,0,0,.3);
+    }
+
+    /* ---------- Felt table ---------- */
+    .table-zone {
+      min-height: 0;
+      position: relative;
+      border-radius: var(--radius-xl);
+      background:
+        radial-gradient(120% 90% at 50% 8%, var(--felt-2), transparent 55%),
+        radial-gradient(140% 120% at 50% 120%, rgba(0,0,0,.4), transparent 60%),
+        linear-gradient(180deg, var(--felt-1), var(--felt-0));
+      border: 1px solid rgba(224, 189, 107, .18);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.06),
+        inset 0 0 60px rgba(0,0,0,.28),
+        0 18px 60px rgba(0,0,0,.3);
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding: 13px;
+    }
+
+    /* gold hairline oval, like the rail stitching on a card table */
+    .table-zone::before {
+      content: "";
+      position: absolute;
+      inset: 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(224, 189, 107, .18);
+      box-shadow: inset 0 0 0 4px rgba(0,0,0,.06);
+      pointer-events: none;
+    }
+
+    /* subtle felt weave on the table */
+    .table-zone::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: .5;
+      mix-blend-mode: soft-light;
+      background-image:
+        repeating-linear-gradient(45deg, rgba(255,255,255,.05) 0 1px, transparent 1px 3px),
+        repeating-linear-gradient(-45deg, rgba(0,0,0,.08) 0 1px, transparent 1px 3px);
+      background-size: 4px 4px;
+    }
+
+    .round-status {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .status-copy { min-width: 0; }
+
+    .status-copy strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 15px;
+      letter-spacing: 0;
+    }
+
+    .status-copy span {
+      display: block;
+      color: rgba(233, 244, 235, .78);
+      font-size: 11.5px;
+      margin-top: 2px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      max-width: 310px;
+    }
+
+    .combo-chip {
+      flex: 0 0 auto;
+      color: #241a06;
+      border: 1px solid rgba(224,189,107,.5);
+      background: linear-gradient(135deg, var(--gold), var(--gold-2));
+      border-radius: 999px;
+      padding: 7px 11px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+
+    .pile-wrap {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      min-height: 128px;
+      padding: 18px 2px 12px;
+    }
+
+    .empty-pile {
+      display: grid;
+      place-items: center;
+      text-align: center;
+      color: rgba(233, 244, 235, .6);
+      border: 1px dashed rgba(224, 189, 107, .28);
+      border-radius: 20px;
+      width: min(100%, 320px);
+      min-height: 108px;
+      background: rgba(0,0,0,.12);
+      padding: 16px;
+    }
+
+    .empty-pile strong { color: rgba(233,244,235,.85); font-size: 14px; font-family: var(--font-display); }
+    .empty-pile span { font-size: 12px; margin-top: 4px; line-height: 1.35; }
+
+    .played-cards {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
+
+    .log-strip {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 4px 0 0;
+    }
+
+    .log-strip::-webkit-scrollbar { display: none; }
+
+    .log-item {
+      flex: 0 0 auto;
+      color: rgba(233, 244, 235, .82);
+      background: rgba(0,0,0,.22);
+      border: 1px solid rgba(224,189,107,.14);
+      border-radius: 999px;
+      padding: 6px 9px;
+      font-size: 11px;
+      max-width: 190px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    /* ---------- Player panel ---------- */
+    .player-panel {
+      border-radius: var(--radius-xl);
+      background: var(--rail);
+      border: 1px solid var(--line);
+      box-shadow: 0 -12px 40px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.05);
+      overflow: hidden;
+    }
+
+    .player-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 13px 8px;
+    }
+
+    .player-head strong { font-size: 14px; letter-spacing: 0; font-family: var(--font-display); }
+    .player-head span { color: var(--muted); font-size: 11.5px; }
+
+    .validation {
+      text-align: right;
+      color: var(--muted);
+      font-size: 11.5px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      max-width: 56%;
+    }
+
+    .validation.ok { color: var(--good); }
+    .validation.bad { color: var(--bad); }
+
+    .hand-scroll {
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 4px 13px 14px;
+    }
+
+    .hand-scroll::-webkit-scrollbar { display: none; }
+
+    .hand-row {
+      display: flex;
+      min-width: max-content;
+      align-items: end;
+      gap: 5px;
+      min-height: calc(var(--card-h) + 22px);
+    }
+
+    /* ============ THE CARD ============ */
+    .card {
+      width: var(--card-w);
+      height: var(--card-h);
+      border-radius: clamp(7px, 2.4vw, 11px);
+      background:
+        linear-gradient(160deg, #fbf6ea 0%, var(--ivory) 42%, var(--ivory-2) 100%);
+      border: 1px solid rgba(0,0,0,.16);
+      color: var(--card-black);
+      position: relative;
+      box-shadow: var(--shadow-card);
+      flex: 0 0 auto;
+      user-select: none;
+      container-type: size;
+      transition: transform .14s ease, box-shadow .14s ease, filter .14s ease;
+      overflow: hidden;
+    }
+
+    .card.red { color: var(--card-red); }
+    .card.black { color: var(--card-black); }
+
+    /* inner keyline, like a real card */
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: 3.5%;
+      border-radius: inherit;
+      border: 1px solid rgba(20, 24, 20, 0.10);
+      pointer-events: none;
+    }
+
+    .card.selectable:active { transform: translateY(-4px) scale(.99); }
+
+    .card.selected {
+      transform: translateY(-18px);
+      box-shadow: 0 20px 34px rgba(0,0,0,.38), 0 0 0 3px var(--gold);
+      filter: saturate(1.05);
+    }
+
+    .card.ghosted { opacity: .5; filter: grayscale(.3); }
+
+    .card.played {
+      width: clamp(44px, 11.5vw, 60px);
+      height: calc(clamp(44px, 11.5vw, 60px) * 1.42);
+      box-shadow: 0 12px 25px rgba(0,0,0,.3);
+      animation: cardIn .2s ease both;
+    }
+
+    @keyframes cardIn {
+      from { transform: translateY(10px) scale(.94); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    /* corner index: rank stacked over suit, top-left + mirrored bottom-right */
+    .corner {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: .82;
+      z-index: 2;
+      font-family: var(--font-card);
+    }
+    .corner.tl { top: 5.5%; left: 7%; }
+    .corner.br { bottom: 5.5%; right: 7%; transform: rotate(180deg); }
+    .corner .cr { font-weight: 700; font-size: 16px; font-size: 19cqh; letter-spacing: -0.04em; }
+    .corner .cs { font-size: 12px; font-size: 14cqh; margin-top: 2cqh; }
+
+    /* center pip field */
+    .card-face { position: absolute; inset: 16% 22%; z-index: 1; }
+    .pips { position: absolute; inset: 0; }
+    .pips .pip {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      font-size: 13px;
+      font-size: 15cqh;
+      line-height: 1;
+    }
+    .pips .pip.flip { transform: translate(-50%, -50%) rotate(180deg); }
+
+    .ace {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 42px;
+      font-size: 48cqh;
+      line-height: 1;
+      filter: drop-shadow(0 2cqh 3cqh rgba(0,0,0,.14));
+    }
+
+    .face {
+      position: absolute;
+      inset: -6% 0;
+      display: grid;
+      place-items: center;
+      grid-auto-flow: row;
+    }
+    .face .face-letter {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 40px;
+      font-size: 46cqh;
+      line-height: .9;
+      letter-spacing: -0.03em;
+    }
+    .face .face-suit { font-size: 15px; font-size: 18cqh; margin-top: 1cqh; }
+
+    /* played pile cards read fine with a slightly larger corner index */
+    .card.played .corner .cr { font-size: 15px; font-size: 22cqh; }
+    .card.played .corner .cs { font-size: 11px; font-size: 16cqh; }
+    .card.played .pips .pip { font-size: 12px; font-size: 17cqh; }
+
+    /* ---------- Action bar ---------- */
+    .action-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding-bottom: max(0px, var(--safe-bottom));
+    }
+
+    .action-btn {
+      min-height: 48px;
+      border-radius: 15px;
+      background: rgba(245, 238, 221, .05);
+      border: 1px solid var(--line);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0;
+      transition: transform .13s ease, background .13s ease;
+    }
+
+    .action-btn:active:not(:disabled) { transform: scale(.97); }
+
+    .action-btn.play {
+      color: #241a06;
+      background: linear-gradient(135deg, var(--gold), var(--gold-2));
+      border-color: transparent;
+    }
+
+    .action-btn.pass {
+      background: rgba(229, 128, 121, .08);
+      border-color: rgba(229, 128, 121, .24);
+      color: #f0d3cf;
+    }
+
+    /* ---------- Toast / modal ---------- */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(18px + var(--safe-bottom));
+      transform: translateX(-50%) translateY(20px);
+      width: min(calc(100% - 32px), 520px);
+      background: rgba(8, 16, 12, .94);
+      color: var(--text);
+      border: 1px solid var(--line-strong);
+      box-shadow: 0 18px 50px rgba(0,0,0,.4);
+      border-radius: 16px;
+      padding: 12px 14px;
+      font-size: 13px;
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+      backdrop-filter: blur(12px);
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(2, 6, 4, .74);
+      display: grid;
+      place-items: end center;
+      padding: 16px 16px calc(16px + var(--safe-bottom));
+      backdrop-filter: blur(10px);
+    }
+
+    .modal {
+      width: min(100%, 540px);
+      max-height: min(86svh, 760px);
+      overflow: auto;
+      background: var(--rail);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--shadow);
+      border-radius: 28px;
+      padding: 18px;
+    }
+
+    .modal h2 { margin: 4px 0 6px; font-size: 27px; letter-spacing: -0.01em; }
+    .modal p { color: var(--muted); line-height: 1.5; font-size: 14px; }
+
+    .result-list, .rules-list { display: grid; gap: 8px; margin: 14px 0; }
+
+    .result-row, .rule-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(245, 238, 221, .04);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 11px 12px;
+    }
+
+    .result-row strong, .rule-row strong { font-size: 14px; font-family: var(--font-display); }
+    .result-row span, .rule-row span { color: var(--muted); font-size: 12px; text-align: right; }
+
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .modal .wide { grid-column: 1 / -1; }
+
+    .small-note {
+      color: var(--dim);
+      font-size: 11.5px;
+      line-height: 1.4;
+      margin-top: 12px;
+    }
+
+    @media (min-height: 760px) {
+      .pile-wrap { min-height: 176px; }
+      .table-zone { padding: 15px; }
+      .hand-row { min-height: calc(var(--card-h) + 26px); }
+      .action-btn { min-height: 52px; }
+    }
+
+    @media (max-height: 680px) {
+      :root { --card-w: clamp(44px, 12vw, 58px); }
+      .screen { padding-top: calc(10px + var(--safe-top)); }
+      .opponents { gap: 6px; }
+      .seat { padding: 7px; border-radius: 14px; }
+      .avatar { width: 27px; height: 27px; border-radius: 9px; }
+      .mini-cards { height: 20px; }
+      .card-back-mini { width: 15px; height: 21px; margin-left: -6px; }
+      .pile-wrap { min-height: 96px; padding: 8px 0 6px; }
+      .log-strip { display: none; }
+      .action-btn { min-height: 44px; }
+      .hand-scroll { padding-bottom: 10px; }
+      .brand-block { padding-top: 12px; }
+      .brand-title { margin: 12px 0 6px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="grain"></div>
+  <div id="app" class="app"></div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    const RANKS = ['3','4','5','6','7','8','9','10','J','Q','K','A','2'];
+    const SUITS = ['S','C','D','H'];
+    const SUIT_SYMBOL = { S: '♠', C: '♣', D: '♦', H: '♥' };
+    const SUIT_NAME = { S: 'Spades', C: 'Clubs', D: 'Diamonds', H: 'Hearts' };
+    const SUIT_VALUE = { S: 0, C: 1, D: 2, H: 3 };
+    const SCORE_BY_PLACE = [3, 1, 0, -2];
+    const STORAGE_KEY = 'thirteen.phase1.stats.v1';
+    const MP_CLIENT_KEY = 'thirteen.multiplayer.client.v1';
+    const MP_NAME_KEY = 'thirteen.multiplayer.name.v1';
+    const MP_BACKEND_KEY = 'thirteen.multiplayer.backend.v1';
+    const DEFAULT_MULTIPLAYER_SERVER_URL = ''; // Optional baked-in server link for live rooms
+
+    const cpuNames = ['Linh', 'Bao', 'Mai'];
+    const cpuStyles = ['steady', 'pressure', 'patient'];
+
+    let screen = 'menu';
+    let modal = null;
+    let game = null;
+    let selected = new Set();
+    let toastTimer = null;
+    let botTimer = null;
+    let actionLock = false;
+    let sortMode = 'rank';
+    let hotseatConfig = { humanCount: 4, playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'] };
+    let multiplayerServerUrl = cleanServerUrl(localStorage.getItem(MP_BACKEND_KEY) || DEFAULT_MULTIPLAYER_SERVER_URL);
+    let multiplayer = createMultiplayerState();
+    let networkGame = null;
+    let stats = readStats();
+
+    const app = document.getElementById('app');
+    const toastEl = document.getElementById('toast');
+
+    function readStats() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || { rounds: 0, wins: 0, bestStreak: 0, streak: 0 };
+      } catch (_) {
+        return { rounds: 0, wins: 0, bestStreak: 0, streak: 0 };
+      }
+    }
+
+    function saveStats() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+    }
+
+
+    function getOrCreateClientId() {
+      let id = localStorage.getItem(MP_CLIENT_KEY);
+      if (!id) {
+        id = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+        localStorage.setItem(MP_CLIENT_KEY, id);
+      }
+      return id;
+    }
+
+    function createMultiplayerState() {
+      return {
+        mode: 'idle',
+        isHost: false,
+        clientId: getOrCreateClientId(),
+        playerName: localStorage.getItem(MP_NAME_KEY) || 'Player 1',
+        joinCode: '',
+        roomCode: '',
+        ready: false,
+        connection: multiplayerBackendConfigured() ? 'idle' : 'backend-pending',
+        serverUrl: multiplayerServerUrl,
+        socket: null,
+        token: '',
+        seat: null,
+        phase: 'lobby',
+        seats: [],
+        log: []
+      };
+    }
+
+    function cleanServerUrl(value) {
+      return String(value || '').trim().replace(/\/+$/, '');
+    }
+
+    function multiplayerBackendConfigured() {
+      return Boolean(multiplayerServerUrl && /^https?:\/\//.test(multiplayerServerUrl));
+    }
+
+    function saveMultiplayerServerUrl(value) {
+      multiplayerServerUrl = cleanServerUrl(value);
+      localStorage.setItem(MP_BACKEND_KEY, multiplayerServerUrl);
+      if (multiplayer) {
+        multiplayer.serverUrl = multiplayerServerUrl;
+        if (!multiplayerBackendConfigured() && multiplayer.connection !== 'connected') multiplayer.connection = 'backend-pending';
+        if (multiplayerBackendConfigured() && multiplayer.connection === 'backend-pending') multiplayer.connection = 'idle';
+      }
+    }
+
+    function multiplayerEndpoint(path) {
+      return `${multiplayerServerUrl}${path}`;
+    }
+
+    function websocketUrlFromHttp(url) {
+      return url.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+    }
+
+    function randomRoomCode() {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 5; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+      return code;
+    }
+
+    function normalizeRoomCode(value) {
+      return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    }
+
+    function saveMultiplayerName() {
+      multiplayer.playerName = cleanPlayerName(multiplayer.playerName, 'Player 1');
+      localStorage.setItem(MP_NAME_KEY, multiplayer.playerName);
+    }
+
+    function makeLobbySeat({ name, self = false, ready = false, connected = true, host = false, empty = false, seat = 1 }) {
+      const safeName = empty ? `Open Seat ${seat}` : cleanPlayerName(name, `Player ${seat}`);
+      return {
+        seat,
+        name: safeName,
+        avatar: empty ? '—' : initialsForName(safeName, `P${seat}`),
+        self,
+        ready,
+        connected,
+        host,
+        empty
+      };
+    }
+
+    async function createRoomShell() {
+      saveMultiplayerName();
+      networkGame = null;
+      if (!multiplayerBackendConfigured()) return createRoomOfflineShell();
+
+      multiplayer.mode = 'host';
+      multiplayer.isHost = true;
+      multiplayer.ready = false;
+      multiplayer.connection = 'connecting';
+      multiplayer.seats = [];
+      multiplayer.log = ['Creating private room…'];
+      screen = 'roomLobby';
+      modal = null;
+      render();
+
+      try {
+        const payload = await multiplayerRequest('/api/rooms', {
+          method: 'POST',
+          body: JSON.stringify({ clientId: multiplayer.clientId, name: multiplayer.playerName })
+        });
+        attachRoomSession(payload, true);
+      } catch (err) {
+        multiplayer.connection = 'error';
+        multiplayer.log.unshift(err.message || 'Could not create room.');
+        showToast(multiplayer.log[0]);
+        render();
+      }
+    }
+
+    function createRoomOfflineShell() {
+      const code = randomRoomCode();
+      multiplayer.mode = 'host';
+      multiplayer.isHost = true;
+      multiplayer.roomCode = code;
+      multiplayer.joinCode = code;
+      multiplayer.ready = false;
+      multiplayer.connection = 'backend-pending';
+      multiplayer.seats = [
+        makeLobbySeat({ seat: 1, name: multiplayer.playerName, self: true, ready: false, connected: true, host: true }),
+        makeLobbySeat({ seat: 2, empty: true }),
+        makeLobbySeat({ seat: 3, empty: true }),
+        makeLobbySeat({ seat: 4, empty: true })
+      ];
+      multiplayer.log = ['Room ready. Add a connection link for live play.'];
+      screen = 'roomLobby';
+      modal = null;
+      render();
+    }
+
+    async function joinRoomShell() {
+      saveMultiplayerName();
+      networkGame = null;
+      const code = normalizeRoomCode(multiplayer.joinCode);
+      if (!code || code.length < 4) {
+        showToast('Enter a room code first.');
+        return;
+      }
+      if (!multiplayerBackendConfigured()) return joinRoomOfflineShell(code);
+
+      multiplayer.mode = 'guest';
+      multiplayer.isHost = false;
+      multiplayer.roomCode = code;
+      multiplayer.ready = false;
+      multiplayer.connection = 'connecting';
+      multiplayer.log = [`Joining room ${code}…`];
+      screen = 'roomLobby';
+      modal = null;
+      render();
+
+      try {
+        const payload = await multiplayerRequest(`/api/rooms/${encodeURIComponent(code)}/join`, {
+          method: 'POST',
+          body: JSON.stringify({ clientId: multiplayer.clientId, name: multiplayer.playerName })
+        });
+        attachRoomSession(payload, false);
+      } catch (err) {
+        multiplayer.connection = 'error';
+        multiplayer.log.unshift(err.message || `Could not join room ${code}.`);
+        showToast(multiplayer.log[0]);
+        render();
+      }
+    }
+
+    function joinRoomOfflineShell(code) {
+      multiplayer.mode = 'guest';
+      multiplayer.isHost = false;
+      multiplayer.roomCode = code;
+      multiplayer.ready = false;
+      multiplayer.connection = 'backend-pending';
+      multiplayer.seats = [
+        makeLobbySeat({ seat: 1, name: 'Host', ready: false, connected: false, host: true }),
+        makeLobbySeat({ seat: 2, name: multiplayer.playerName, self: true, ready: false, connected: true }),
+        makeLobbySeat({ seat: 3, empty: true }),
+        makeLobbySeat({ seat: 4, empty: true })
+      ];
+      multiplayer.log = [`Ready to join ${code}. Add a connection link to connect.`];
+      screen = 'roomLobby';
+      modal = null;
+      render();
+    }
+
+    async function multiplayerRequest(path, options = {}) {
+      const response = await fetch(multiplayerEndpoint(path), {
+        ...options,
+        headers: {
+          'content-type': 'application/json',
+          ...(options.headers || {})
+        }
+      });
+      let data = null;
+      try { data = await response.json(); } catch (_) {}
+      if (!response.ok || (data && data.ok === false)) throw new Error((data && data.error) || `Server error ${response.status}`);
+      return data || {};
+    }
+
+    function attachRoomSession(payload, hostMode) {
+      multiplayer.mode = hostMode ? 'host' : 'guest';
+      multiplayer.isHost = !!payload.isHost || hostMode;
+      multiplayer.roomCode = payload.roomCode || multiplayer.roomCode;
+      multiplayer.joinCode = multiplayer.roomCode;
+      multiplayer.token = payload.token || '';
+      multiplayer.seat = payload.seat || null;
+      multiplayer.connection = 'connecting';
+      multiplayer.log.unshift(hostMode ? 'Room created. Opening live connection…' : 'Room found. Opening live connection…');
+      connectRoomSocket(payload.wsUrl);
+      render();
+    }
+
+    function connectRoomSocket(wsUrl) {
+      closeMultiplayerSocket(false);
+      const target = wsUrl || websocketUrlFromHttp(multiplayerEndpoint(`/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/ws?clientId=${encodeURIComponent(multiplayer.clientId)}&token=${encodeURIComponent(multiplayer.token)}`));
+      const socket = new WebSocket(target);
+      multiplayer.socket = socket;
+      multiplayer.connection = 'connecting';
+
+      socket.onopen = () => {
+        multiplayer.connection = 'connected';
+        multiplayer.log.unshift('Live room connected.');
+        render();
+      };
+      socket.onmessage = event => {
+        try { handleMultiplayerMessage(JSON.parse(event.data)); }
+        catch (_) { multiplayer.log.unshift('Ignored malformed server message.'); render(); }
+      };
+      socket.onerror = () => {
+        multiplayer.connection = 'error';
+        multiplayer.log.unshift('Live room connection error.');
+        render();
+      };
+      socket.onclose = () => {
+        if (multiplayer.socket === socket) {
+          multiplayer.socket = null;
+          if (multiplayer.connection !== 'leaving') {
+            multiplayer.connection = multiplayerBackendConfigured() ? 'disconnected' : 'backend-pending';
+            multiplayer.log.unshift('Live room disconnected. Rejoin with the same room code.');
+            render();
+          }
+        }
+      };
+    }
+
+    function closeMultiplayerSocket(markLeaving = true) {
+      if (multiplayer && multiplayer.socket) {
+        const socket = multiplayer.socket;
+        multiplayer.socket = null;
+        if (markLeaving) multiplayer.connection = 'leaving';
+        try { socket.close(1000, 'leaving'); } catch (_) {}
+      }
+    }
+
+    function sendMultiplayer(type, payload = {}) {
+      if (!multiplayer.socket || multiplayer.socket.readyState !== WebSocket.OPEN) {
+        showToast('Room is not connected.');
+        return false;
+      }
+      multiplayer.socket.send(JSON.stringify({ type, ...payload }));
+      return true;
+    }
+
+    function handleMultiplayerMessage(message) {
+      if (!message || !message.type) return;
+      if (message.type === 'welcome') {
+        multiplayer.connection = 'connected';
+        multiplayer.roomCode = message.roomCode || multiplayer.roomCode;
+        multiplayer.seat = message.seat || multiplayer.seat;
+        multiplayer.isHost = !!message.isHost;
+        multiplayer.log.unshift(message.isHost ? 'You are hosting this room.' : 'You joined the room.');
+      }
+      if (message.type === 'lobby') syncLobbyFromServer(message);
+      if (message.type === 'match_state') {
+        networkGame = message;
+        multiplayer.phase = 'playing';
+        screen = 'networkMatch';
+        actionLock = false;
+        const liveIds = new Set((message.hand || []).map(c => c.id));
+        selected = new Set([...selected].filter(id => liveIds.has(id)));
+        multiplayer.log.unshift('Authoritative match state received.');
+      }
+      if (message.type === 'error') {
+        actionLock = false;
+        const text = message.error || 'Server rejected that action.';
+        multiplayer.log.unshift(text);
+        showToast(text);
+      }
+      if (message.type === 'toast') showToast(message.message || 'Server message');
+      render();
+    }
+
+    function syncLobbyFromServer(message) {
+      multiplayer.phase = message.phase || 'lobby';
+      multiplayer.roomCode = message.roomCode || multiplayer.roomCode;
+      multiplayer.seat = message.you && message.you.seat ? message.you.seat : multiplayer.seat;
+      multiplayer.isHost = !!(message.you && message.you.isHost);
+      multiplayer.ready = !!(message.you && message.you.ready);
+      multiplayer.connection = 'connected';
+      multiplayer.seats = (message.seats || []).map(seat => makeLobbySeat({
+        seat: seat.seat,
+        name: seat.name,
+        self: seat.seat === multiplayer.seat,
+        ready: !!seat.ready,
+        connected: !!seat.connected,
+        host: !!seat.host,
+        empty: !!seat.empty
+      }));
+      while (multiplayer.seats.length < 4) multiplayer.seats.push(makeLobbySeat({ seat: multiplayer.seats.length + 1, empty: true }));
+      multiplayer.log = (message.log && message.log.length ? message.log : multiplayer.log).slice(0, 18);
+    }
+
+    function toggleLobbyReady() {
+      const next = !multiplayer.ready;
+      if (multiplayer.connection === 'connected') {
+        sendMultiplayer('set_ready', { ready: next });
+        return;
+      }
+      multiplayer.ready = next;
+      multiplayer.seats = multiplayer.seats.map(seat => seat.self ? { ...seat, ready: multiplayer.ready } : seat);
+      multiplayer.log.unshift(multiplayer.ready ? `${multiplayer.playerName} is ready.` : `${multiplayer.playerName} is not ready.`);
+      render();
+    }
+
+    function startNetworkMatch() {
+      if (multiplayer.connection !== 'connected') {
+        showToast('Backend connection required before online matches can start.');
+        return;
+      }
+      sendMultiplayer('start_match');
+    }
+
+    function connectionLabel() {
+      if (multiplayer.connection === 'idle') return 'Ready';
+      if (multiplayer.connection === 'connecting') return 'Connecting';
+      if (multiplayer.connection === 'connected') return 'Connected';
+      if (multiplayer.connection === 'disconnected') return 'Disconnected';
+      if (multiplayer.connection === 'error') return 'Connection error';
+      return 'Link needed';
+    }
+
+    function connectionCopy() {
+      if (multiplayerBackendConfigured()) return 'Connected. Create a room or join a friend to play live.';
+      return 'Add a connection link below to play live rooms with friends. Solo and Hot Seat play without it.';
+    }
+
+    function copyRoomCode() {
+      const code = multiplayer.roomCode || multiplayer.joinCode;
+      if (!code) return showToast('No room code yet.');
+      const text = `Join my 13 room: ${code}`;
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try { document.execCommand('copy'); showToast('Room code copied.'); }
+        catch (_) { showToast(`Room code: ${code}`); }
+        ta.remove();
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('Room code copied.')).catch(fallback);
+      } else {
+        fallback();
+      }
+    }
+
+    function shareRoomCode() {
+      const code = multiplayer.roomCode || multiplayer.joinCode;
+      if (!code) return showToast('No room code yet.');
+      const text = `Join my 13 room: ${code}`;
+      if (navigator.share) navigator.share({ title: '13 Room Code', text }).catch(() => {});
+      else copyRoomCode();
+    }
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+    }
+
+    function cardValue(card) {
+      return card.rankValue * 4 + SUIT_VALUE[card.suit];
+    }
+
+    function cardLabel(card) {
+      return `${card.rank}${SUIT_SYMBOL[card.suit]}`;
+    }
+
+    function cardLong(card) {
+      return `${card.rank} of ${SUIT_NAME[card.suit]}`;
+    }
+
+    function makeDeck() {
+      const deck = [];
+      for (const rank of RANKS) {
+        for (const suit of SUITS) {
+          deck.push({ id: `${rank}${suit}`, rank, suit, rankValue: RANKS.indexOf(rank) });
+        }
+      }
+      return deck;
+    }
+
+    function shuffle(deck) {
+      const d = deck.slice();
+      for (let i = d.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [d[i], d[j]] = [d[j], d[i]];
+      }
+      return d;
+    }
+
+    function sortCards(cards, mode = 'rank') {
+      const sorted = cards.slice();
+      if (mode === 'suit') {
+        sorted.sort((a, b) => SUIT_VALUE[a.suit] - SUIT_VALUE[b.suit] || a.rankValue - b.rankValue);
+      } else if (mode === 'combo') {
+        const counts = new Map();
+        for (const c of sorted) counts.set(c.rankValue, (counts.get(c.rankValue) || 0) + 1);
+        sorted.sort((a, b) => {
+          const ca = counts.get(a.rankValue);
+          const cb = counts.get(b.rankValue);
+          return cb - ca || a.rankValue - b.rankValue || SUIT_VALUE[a.suit] - SUIT_VALUE[b.suit];
+        });
+      } else {
+        sorted.sort((a, b) => a.rankValue - b.rankValue || SUIT_VALUE[a.suit] - SUIT_VALUE[b.suit]);
+      }
+      return sorted;
+    }
+
+    function groupByRank(cards) {
+      const map = new Map();
+      for (const c of cards) {
+        if (!map.has(c.rankValue)) map.set(c.rankValue, []);
+        map.get(c.rankValue).push(c);
+      }
+      for (const group of map.values()) group.sort((a, b) => SUIT_VALUE[a.suit] - SUIT_VALUE[b.suit]);
+      return map;
+    }
+
+    function highSuit(cards) {
+      return Math.max(...cards.map(c => SUIT_VALUE[c.suit]));
+    }
+
+    function comboStrength(combo) {
+      return combo.highRank * 4 + combo.highSuit;
+    }
+
+    function detectCombo(cards) {
+      if (!cards || !cards.length) return null;
+      const sorted = sortCards(cards, 'rank');
+      const n = sorted.length;
+      const ranks = sorted.map(c => c.rankValue);
+      const rankSet = [...new Set(ranks)];
+      const groups = groupByRank(sorted);
+      const counts = [...groups.values()].map(g => g.length).sort((a, b) => b - a);
+
+      if (n === 1) {
+        return { type: 'single', cards: sorted, count: 1, highRank: sorted[0].rankValue, highSuit: SUIT_VALUE[sorted[0].suit], label: 'Single' };
+      }
+
+      if (rankSet.length === 1 && n === 2) {
+        return { type: 'pair', cards: sorted, count: 2, highRank: rankSet[0], highSuit: highSuit(sorted), label: 'Pair' };
+      }
+
+      if (rankSet.length === 1 && n === 3) {
+        return { type: 'triple', cards: sorted, count: 3, highRank: rankSet[0], highSuit: highSuit(sorted), label: 'Triple' };
+      }
+
+      if (rankSet.length === 1 && n === 4) {
+        return { type: 'four', cards: sorted, count: 4, highRank: rankSet[0], highSuit: 3, label: 'Four of a Kind', bomb: true };
+      }
+
+      if (n >= 3 && rankSet.length === n && !ranks.includes(12) && isConsecutive(rankSet)) {
+        const highRank = Math.max(...rankSet);
+        const highCards = sorted.filter(c => c.rankValue === highRank);
+        return { type: 'straight', cards: sorted, count: n, highRank, highSuit: highSuit(highCards), label: `${n}-Card Straight` };
+      }
+
+      if (n >= 6 && n % 2 === 0 && !rankSet.includes(12) && counts.every(c => c === 2) && isConsecutive(rankSet)) {
+        const highRank = Math.max(...rankSet);
+        const highCards = sorted.filter(c => c.rankValue === highRank);
+        const pairs = n / 2;
+        return { type: 'pairSeq', cards: sorted, count: n, pairCount: pairs, highRank, highSuit: highSuit(highCards), label: `${pairs} Pair Run`, bomb: true };
+      }
+
+      return null;
+    }
+
+    function isConsecutive(values) {
+      const v = values.slice().sort((a, b) => a - b);
+      for (let i = 1; i < v.length; i++) if (v[i] !== v[i - 1] + 1) return false;
+      return true;
+    }
+
+    function currentHasTwos(combo) {
+      return combo && combo.highRank === 12 && ['single', 'pair', 'triple'].includes(combo.type);
+    }
+
+    function canChop(candidate, current) {
+      if (!candidate || !current || !currentHasTwos(current)) return false;
+      if (candidate.type === 'four') return current.type === 'single' || current.type === 'pair';
+      if (candidate.type === 'pairSeq') {
+        if (current.type === 'single') return candidate.pairCount >= 3;
+        if (current.type === 'pair') return candidate.pairCount >= 4;
+        if (current.type === 'triple') return candidate.pairCount >= 5;
+      }
+      return false;
+    }
+
+    function canBeat(candidate, current) {
+      if (!candidate) return false;
+      if (!current) return true;
+      if (canChop(candidate, current)) return true;
+      if (candidate.type !== current.type) return false;
+      if (candidate.count !== current.count) return false;
+      return comboStrength(candidate) > comboStrength(current);
+    }
+
+    function comboDescription(combo) {
+      if (!combo) return 'Lead any legal play';
+      const high = RANKS[combo.highRank];
+      if (combo.type === 'single') return `Single ${high}`;
+      if (combo.type === 'pair') return `Pair of ${high}s`;
+      if (combo.type === 'triple') return `Triple ${high}s`;
+      if (combo.type === 'four') return `Four ${high}s`;
+      if (combo.type === 'straight') return `${combo.count}-card straight to ${high}`;
+      if (combo.type === 'pairSeq') return `${combo.pairCount} pair run to ${high}`;
+      return combo.label;
+    }
+
+    function selectedCardsFor(player) {
+      return player.hand.filter(c => selected.has(c.id));
+    }
+
+    function evaluateSelection() {
+      if (!game || game.roundOver) return { ok: false, reason: 'Round finished' };
+      const player = game.players[game.activeIndex];
+      if (!player || player.type !== 'human') return { ok: false, reason: 'Waiting for opponent' };
+      const cards = selectedCardsFor(player);
+      if (!cards.length) return { ok: false, reason: game.currentLead ? `Beat ${comboDescription(game.currentLead.combo)}` : 'Select a lead play' };
+      const combo = detectCombo(cards);
+      if (!combo) return { ok: false, reason: 'Not a legal combo' };
+      if (game.openingRequired && !cards.some(c => c.id === '3S')) return { ok: false, combo, reason: 'Opening play must include 3♠' };
+      if (!canBeat(combo, game.currentLead && game.currentLead.combo)) {
+        if (game.currentLead) return { ok: false, combo, reason: `Must beat ${comboDescription(game.currentLead.combo)}` };
+        return { ok: false, combo, reason: 'Cannot lead with this' };
+      }
+      return { ok: true, combo, reason: comboDescription(combo) };
+    }
+
+    function makePlayer(name, type, avatar, style = 'steady') {
+      return { name, type, style, hand: [], passed: false, finished: false, place: null, score: 0, avatar };
+    }
+
+    function cleanPlayerName(value, fallback) {
+      const name = String(value || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18);
+      return name || fallback;
+    }
+
+    function initialsForName(name, fallback) {
+      const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+      const letters = parts.length >= 2 ? parts[0][0] + parts[1][0] : (parts[0] || fallback || 'P').slice(0, 2);
+      return letters.toUpperCase();
+    }
+
+    function createPlayers(mode = 'solo', humanCount = 1, playerNames = []) {
+      if (mode === 'hotseat') {
+        const count = Math.max(2, Math.min(4, humanCount));
+        const players = [];
+        for (let i = 0; i < count; i++) {
+          const fallback = `Player ${i + 1}`;
+          const name = cleanPlayerName(playerNames[i], fallback);
+          players.push(makePlayer(name, 'human', initialsForName(name, `P${i + 1}`), 'human'));
+        }
+        for (let i = count; i < 4; i++) players.push(makePlayer(cpuNames[i - count], 'bot', ['LN', 'BA', 'MI'][i - count], cpuStyles[i - count]));
+        return players;
+      }
+
+      return [
+        makePlayer('You', 'human', 'YOU', 'human'),
+        makePlayer(cpuNames[0], 'bot', 'LN', cpuStyles[0]),
+        makePlayer(cpuNames[1], 'bot', 'BA', cpuStyles[1]),
+        makePlayer(cpuNames[2], 'bot', 'MI', cpuStyles[2])
+      ];
+    }
+
+    function createGame(options = {}) {
+      const mode = options.mode || 'solo';
+      const deck = shuffle(makeDeck());
+      const players = createPlayers(mode, options.humanCount || 1, options.playerNames || []);
+
+      for (let i = 0; i < deck.length; i++) players[i % 4].hand.push(deck[i]);
+      for (const p of players) p.hand = sortCards(p.hand, 'rank');
+      const starter = players.findIndex(p => p.hand.some(c => c.id === '3S'));
+
+      return {
+        mode,
+        players,
+        activeIndex: starter,
+        currentLead: null,
+        openingRequired: true,
+        placements: [],
+        log: [`${players[starter].name} has 3♠ and leads first.`],
+        round: stats.rounds + 1,
+        roundOver: false,
+        lastMoveText: 'Opening lead must include 3♠.',
+        scores: [0, 0, 0, 0],
+        handOffRequired: mode === 'hotseat' && players[starter].type === 'human'
+      };
+    }
+
+    function startNewGame(mode = 'solo') {
+      clearTimeout(botTimer);
+      botTimer = null;
+      selected.clear();
+      actionLock = false;
+      sortMode = 'rank';
+      game = createGame({ mode, humanCount: hotseatConfig.humanCount, playerNames: hotseatConfig.playerNames });
+      screen = 'game';
+      modal = null;
+      render();
+      maybeBotTurn();
+    }
+
+    function activePlayer() {
+      return game && game.players[game.activeIndex];
+    }
+
+    function isHotSeatGame() {
+      return game && game.mode === 'hotseat';
+    }
+
+    function handoffNeeded() {
+      const active = activePlayer();
+      return isHotSeatGame() && game.handOffRequired && active && active.type === 'human' && !game.roundOver;
+    }
+
+    function getHandOwnerIndex() {
+      if (!game || game.roundOver) return -1;
+      if (game.mode === 'hotseat') {
+        const active = activePlayer();
+        return active && active.type === 'human' && !game.handOffRequired ? game.activeIndex : -1;
+      }
+      return 0;
+    }
+
+    function getHandOwner() {
+      const idx = getHandOwnerIndex();
+      return idx >= 0 ? game.players[idx] : null;
+    }
+
+    function prepareHotSeatPrivacy() {
+      if (!isHotSeatGame() || game.roundOver) return;
+      game.handOffRequired = true;
+    }
+
+    function resetPlayerFlagsForNewPile() {
+      for (const p of game.players) p.passed = false;
+    }
+
+    function removeCards(hand, ids) {
+      return hand.filter(c => !ids.has(c.id));
+    }
+
+    function placePlayer(playerIndex) {
+      const p = game.players[playerIndex];
+      if (p.finished) return;
+      p.finished = true;
+      p.passed = true;
+      p.place = game.placements.length + 1;
+      game.placements.push(playerIndex);
+      game.log.unshift(`${p.name} goes out in ${ordinal(p.place)}.`);
+    }
+
+    function activeUnfinishedIndexes() {
+      return game.players.map((p, i) => ({ p, i })).filter(x => !x.p.finished).map(x => x.i);
+    }
+
+    function checkRoundOver() {
+      const left = activeUnfinishedIndexes();
+      if (left.length <= 1) {
+        if (left.length === 1) placePlayer(left[0]);
+        finishRound();
+        return true;
+      }
+      return false;
+    }
+
+    function finishRound() {
+      game.roundOver = true;
+      game.activeIndex = -1;
+      game.currentLead = null;
+      game.handOffRequired = false;
+      for (let place = 1; place <= game.placements.length; place++) {
+        const idx = game.placements[place - 1];
+        game.players[idx].score += SCORE_BY_PLACE[place - 1] || 0;
+      }
+      stats.rounds += 1;
+      if (game.mode === 'solo') {
+        if (game.placements[0] === 0) {
+          stats.wins += 1;
+          stats.streak += 1;
+          stats.bestStreak = Math.max(stats.bestStreak, stats.streak);
+        } else {
+          stats.streak = 0;
+        }
+      }
+      saveStats();
+      modal = 'result';
+      game.lastMoveText = `${game.players[game.placements[0]].name} wins the round.`;
+      render();
+    }
+
+    function allPassedExceptLead() {
+      if (!game.currentLead) return false;
+      const lead = game.currentLead.playerIndex;
+      return game.players.every((p, i) => p.finished || i === lead || p.passed);
+    }
+
+    function nextResponderAfter(fromIndex) {
+      const lead = game.currentLead && game.currentLead.playerIndex;
+      for (let step = 1; step <= game.players.length; step++) {
+        const i = (fromIndex + step) % game.players.length;
+        const p = game.players[i];
+        if (!p.finished && !p.passed && i !== lead) return i;
+      }
+      return -1;
+    }
+
+    function nextActiveAfter(fromIndex) {
+      for (let step = 1; step <= game.players.length; step++) {
+        const i = (fromIndex + step) % game.players.length;
+        if (!game.players[i].finished) return i;
+      }
+      return -1;
+    }
+
+    function clearPileAndLead() {
+      const lead = game.currentLead ? game.currentLead.playerIndex : game.activeIndex;
+      const leaderName = game.players[lead] ? game.players[lead].name : 'Next player';
+      game.currentLead = null;
+      resetPlayerFlagsForNewPile();
+      const next = game.players[lead] && !game.players[lead].finished ? lead : nextActiveAfter(lead);
+      game.activeIndex = next;
+      game.lastMoveText = `${leaderName}'s play holds. Pile cleared.`;
+      if (next >= 0) game.log.unshift(`${game.players[next].name} leads the next pile.`);
+    }
+
+    function advanceAfterMove(playerIndex) {
+      if (checkRoundOver()) return;
+      if (allPassedExceptLead()) {
+        clearPileAndLead();
+        return;
+      }
+      const next = nextResponderAfter(playerIndex);
+      if (next >= 0) {
+        game.activeIndex = next;
+      } else {
+        clearPileAndLead();
+      }
+    }
+
+    function playMove(playerIndex, cards) {
+      const player = game.players[playerIndex];
+      const combo = detectCombo(cards);
+      if (!combo) return false;
+      const ids = new Set(cards.map(c => c.id));
+
+      if (!game.currentLead) resetPlayerFlagsForNewPile();
+      player.hand = removeCards(player.hand, ids);
+      player.passed = false;
+      game.currentLead = { playerIndex, cards: sortCards(cards, 'rank'), combo };
+      if (game.openingRequired) game.openingRequired = false;
+
+      const chop = currentHasTwos(game.currentLead.combo) ? false : false;
+      const text = `${player.name} played ${comboDescription(combo)}.`;
+      game.lastMoveText = text;
+      game.log.unshift(`${player.name}: ${comboShort(combo)}`);
+
+      if (player.hand.length === 0) placePlayer(playerIndex);
+      advanceAfterMove(playerIndex);
+      return true;
+    }
+
+    function passMove(playerIndex) {
+      if (!game.currentLead) {
+        showToast('You are leading. Play a combo to start the pile.');
+        return;
+      }
+      const player = game.players[playerIndex];
+      player.passed = true;
+      game.lastMoveText = `${player.name} passed.`;
+      game.log.unshift(`${player.name}: Pass`);
+
+      if (allPassedExceptLead()) {
+        clearPileAndLead();
+      } else {
+        const next = nextResponderAfter(playerIndex);
+        if (next >= 0) game.activeIndex = next;
+        else clearPileAndLead();
+      }
+    }
+
+    function comboShort(combo) {
+      if (!combo) return '';
+      if (combo.type === 'single') return cardLabel(combo.cards[0]);
+      if (combo.type === 'pair') return `Pair ${RANKS[combo.highRank]}`;
+      if (combo.type === 'triple') return `Triple ${RANKS[combo.highRank]}`;
+      if (combo.type === 'four') return `Bomb ${RANKS[combo.highRank]}`;
+      if (combo.type === 'straight') return `Run ×${combo.count}`;
+      if (combo.type === 'pairSeq') return `Pair Run ×${combo.pairCount}`;
+      return combo.label;
+    }
+
+    function ordinal(n) {
+      return n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`;
+    }
+
+    function getAllCombos(hand) {
+      const combos = [];
+      const n = hand.length;
+      const max = 1 << n;
+      for (let mask = 1; mask < max; mask++) {
+        const cards = [];
+        for (let i = 0; i < n; i++) if (mask & (1 << i)) cards.push(hand[i]);
+        const combo = detectCombo(cards);
+        if (combo) combos.push(combo);
+      }
+      return combos;
+    }
+
+    function getLegalMoves(hand, currentCombo, require3S = false) {
+      const seen = new Set();
+      return getAllCombos(hand).filter(combo => {
+        const key = combo.cards.map(c => c.id).sort().join(',');
+        if (seen.has(key)) return false;
+        seen.add(key);
+        if (require3S && !combo.cards.some(c => c.id === '3S')) return false;
+        return canBeat(combo, currentCombo);
+      });
+    }
+
+    function isBombCombo(combo) {
+      return combo && (combo.type === 'four' || combo.type === 'pairSeq');
+    }
+
+    function isTwoCombo(combo) {
+      return combo && combo.highRank === 12 && ['single', 'pair', 'triple'].includes(combo.type);
+    }
+
+    function moveCost(combo, player) {
+      let cost = comboStrength(combo);
+      if (combo.type === 'four') cost += 380;
+      if (combo.type === 'pairSeq' && combo.pairCount >= 3) cost += 160;
+      if (combo.highRank === 12) cost += 170;
+      if (combo.count >= 3) cost -= player.hand.length <= 6 ? combo.count * 24 : combo.count * 8;
+      if (player.style === 'pressure') cost -= combo.count * 10;
+      if (player.style === 'patient' && (combo.type === 'four' || combo.highRank === 12)) cost += 80;
+      return cost;
+    }
+
+    function leadMoveScore(combo, player) {
+      const remaining = player.hand.length - combo.count;
+      let score = comboStrength(combo);
+
+      // Shedding multiple cards matters when a bot controls the pile. This keeps
+      // free turns from degrading into endless low singles.
+      const countBonus = player.style === 'pressure' ? 18 : player.style === 'patient' ? 11 : 14;
+      score -= combo.count * countBonus;
+
+      if (combo.type === 'single') score += player.hand.length > 3 ? 72 : 18;
+      if (combo.type === 'pair') score -= 14;
+      if (combo.type === 'triple') score -= 22;
+      if (combo.type === 'straight') score -= 18 + combo.count * 8;
+      if (combo.type === 'pairSeq') score -= 26 + combo.pairCount * 12;
+
+      // Keep true bombs and 2s as control cards unless they end the round or nearly end it.
+      if (combo.type === 'four' && remaining > 1) score += player.style === 'patient' ? 210 : 150;
+      if (combo.type === 'pairSeq' && combo.pairCount >= 3 && remaining > 3) score += player.style === 'patient' ? 80 : 38;
+      if (isTwoCombo(combo) && remaining > 0) score += player.style === 'pressure' && remaining <= 2 ? 22 : 150;
+
+      // Avoid opening high ladders too early when lower plays exist.
+      if (combo.highRank >= 10 && remaining > 4) score += (combo.highRank - 9) * 20;
+
+      // Endgame: prioritize going out or forcing a one-card finish.
+      if (remaining === 0) score -= 10000;
+      if (remaining === 1) score -= 220;
+      if (remaining === 2 && combo.count >= 3) score -= 120;
+
+      return score;
+    }
+
+    function chooseLeadMove(player, moves) {
+      if (!moves.length) return null;
+
+      const exactOut = moves.filter(m => m.count === player.hand.length);
+      if (exactOut.length) {
+        exactOut.sort((a, b) => leadMoveScore(a, player) - leadMoveScore(b, player));
+        return exactOut[0];
+      }
+
+      let pool = moves.slice();
+      const noTwos = pool.filter(m => !isTwoCombo(m) || player.hand.length <= m.count + 1);
+      if (noTwos.length) pool = noTwos;
+
+      const noFourBombs = pool.filter(m => m.type !== 'four' || player.hand.length <= 5);
+      if (noFourBombs.length) pool = noFourBombs;
+
+      // Prefer a real combination on a free lead. Singles are a fallback, not the default.
+      const comboLeads = pool.filter(m => m.count > 1);
+      if (comboLeads.length) {
+        const lowCombos = comboLeads.filter(m => m.highRank < 11 || player.hand.length <= 6);
+        pool = lowCombos.length ? lowCombos : comboLeads;
+      }
+
+      pool.sort((a, b) => leadMoveScore(a, player) - leadMoveScore(b, player) || b.count - a.count || comboStrength(a) - comboStrength(b));
+      return pool[0];
+    }
+
+    function chooseBotMove(playerIndex) {
+      const player = game.players[playerIndex];
+      const currentCombo = game.currentLead && game.currentLead.combo;
+      const moves = getLegalMoves(player.hand, currentCombo, game.openingRequired);
+      if (!moves.length) return null;
+
+      if (!currentCombo) return chooseLeadMove(player, moves);
+
+      const respondingToTwo = currentHasTwos(currentCombo);
+      let candidates = moves.slice();
+
+      if (!respondingToTwo && player.hand.length > 4) {
+        const nonBombs = candidates.filter(m => m.type !== 'four' && !(m.type === 'pairSeq' && m.pairCount >= 3));
+        if (nonBombs.length) candidates = nonBombs;
+      }
+
+      candidates.sort((a, b) => moveCost(a, player) - moveCost(b, player) || a.count - b.count);
+      return candidates[0];
+    }
+
+    function maybeBotTurn() {
+      clearTimeout(botTimer);
+      if (!game || screen !== 'game' || game.roundOver || actionLock) return;
+      const player = game.players[game.activeIndex];
+      if (!player) return;
+      if (player.type === 'human') {
+        if (isHotSeatGame() && game.handOffRequired) render();
+        return;
+      }
+      actionLock = true;
+      botTimer = setTimeout(() => {
+        if (!game || game.roundOver || screen !== 'game') { actionLock = false; return; }
+        const current = game.players[game.activeIndex];
+        if (!current || current.type !== 'bot') { actionLock = false; return; }
+        const move = chooseBotMove(game.activeIndex);
+        if (move) playMove(game.activeIndex, move.cards);
+        else passMove(game.activeIndex);
+        actionLock = false;
+        selected.clear();
+        if (isHotSeatGame()) prepareHotSeatPrivacy();
+        render();
+        maybeBotTurn();
+      }, 720 + Math.random() * 420);
+    }
+
+    function render() {
+      if (screen === 'menu') app.innerHTML = renderMenu();
+      if (screen === 'hotseatSetup') app.innerHTML = renderHotseatSetup();
+      if (screen === 'friendsMenu') app.innerHTML = renderFriendsMenu();
+      if (screen === 'joinRoom') app.innerHTML = renderJoinRoom();
+      if (screen === 'roomLobby') app.innerHTML = renderRoomLobby();
+      if (screen === 'networkMatch') app.innerHTML = renderNetworkMatch();
+      if (screen === 'game') app.innerHTML = handoffNeeded() ? renderHandoff() : renderGame();
+      if (screen === 'rules') app.innerHTML = renderRulesScreen();
+      bindEvents();
+      if (modal) renderModal();
+    }
+
+    function renderMenu() {
+      return `
+        <main class="screen menu-screen">
+          <section class="brand-block">
+            <div class="eyebrow">Vietnamese climbing cards</div>
+            <div class="brand-title">
+              <div class="num">13</div>
+              <div class="wordmark"><strong>Tiến Lên</strong><span>Fast hands. Sharp reads.</span></div>
+            </div>
+            <p class="menu-copy">Shed every card before the table catches you. Beat the pile, pass with intent, and save your bombs for the exact moment they matter.</p>
+          </section>
+
+          <section class="menu-card">
+            <div class="menu-actions">
+              <button class="menu-button primary" data-action="start">
+                <div class="menu-icon">▶</div>
+                <div class="menu-text"><strong>Quick Round</strong><span>Solo table against three distinct bots</span></div>
+                <div class="menu-tag">Solo</div>
+              </button>
+              <button class="menu-button" data-action="rules">
+                <div class="menu-icon">♠</div>
+                <div class="menu-text"><strong>Rules Reference</strong><span>Ranks, combos, passing, and chop rules</span></div>
+                <div class="menu-tag muted">Guide</div>
+              </button>
+              <button class="menu-button" data-action="hotseatSetup">
+                <div class="menu-icon">☻</div>
+                <div class="menu-text"><strong>Hot Seat</strong><span>Pass-and-play for 2–4 people on one phone</span></div>
+                <div class="menu-tag">Local</div>
+              </button>
+              <button class="menu-button" data-action="friendsMenu">
+                <div class="menu-icon">⌁</div>
+                <div class="menu-text"><strong>Play With Friends</strong><span>Create or join a private room-code lobby</span></div>
+                <div class="menu-tag">Room</div>
+              </button>
+            </div>
+          </section>
+
+          <footer class="menu-footer">
+            <span>${stats.rounds} rounds · ${stats.wins} wins · best streak ${stats.bestStreak}</span>
+            <button class="link-button" data-action="resetStats">Reset stats</button>
+          </footer>
+        </main>`;
+    }
+
+    function renderHotseatSetup() {
+      const count = hotseatConfig.humanCount;
+      const seats = Array.from({ length: 4 }, (_, i) => {
+        const human = i < count;
+        const label = human ? cleanPlayerName(hotseatConfig.playerNames[i], `Player ${i + 1}`) : cpuNames[i - count];
+        const avatar = human ? initialsForName(label, `P${i + 1}`) : ['LN','BA','MI'][i - count];
+        return `<div class="seat-preview-item ${human ? 'human' : 'bot'}"><span class="avatar" style="width:28px;height:28px;border-radius:10px;font-size:11px;">${escapeHtml(avatar)}</span>${escapeHtml(label)}</div>`;
+      }).join('');
+
+      const nameInputs = Array.from({ length: count }, (_, i) => {
+        const value = hotseatConfig.playerNames[i] || `Player ${i + 1}`;
+        return `<div class="name-field">
+          <label for="playerName${i}">Seat ${i + 1}</label>
+          <input id="playerName${i}" data-name-index="${i}" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" value="${escapeHtml(value)}" placeholder="Player ${i + 1}" />
+        </div>`;
+      }).join('');
+
+      return `
+        <main class="screen menu-screen">
+          <section class="brand-block" style="padding-top: 10px;">
+            <button class="icon-btn" data-action="menu" aria-label="Back">‹</button>
+            <div class="eyebrow" style="margin-top:18px;">Pass-and-play</div>
+            <h1 class="screen-title">Hot Seat</h1>
+            <p class="menu-copy">Pass the phone between players. Each turn opens behind a privacy screen so nobody sees another hand.</p>
+          </section>
+
+          <section class="menu-card">
+            <div class="setup-grid">
+              <div class="setup-card">
+                <h3>Human players</h3>
+                <p>Choose how many local people are playing. Empty seats are filled by bots so every round still has four seats.</p>
+                <div class="segmented">
+                  ${[2,3,4].map(n => `<button class="segment-btn ${count === n ? 'active' : ''}" data-action="setHumans" data-count="${n}">${n}</button>`).join('')}
+                </div>
+              </div>
+              <div class="setup-card">
+                <h3>Player names</h3>
+                <p>These names are used on the table, turn handoff screen, results, and score sheet.</p>
+                <div class="name-list">${nameInputs}</div>
+              </div>
+              <div class="setup-card">
+                <h3>Table seats</h3>
+                <p>${count} human${count === 1 ? '' : 's'} · ${4 - count} bot${4 - count === 1 ? '' : 's'}</p>
+                <div class="seat-preview">${seats}</div>
+              </div>
+            </div>
+            <button class="menu-button primary" data-action="startHotseat" style="margin-top:12px;">
+              <div class="menu-icon">▶</div>
+              <div class="menu-text"><strong>Start Hot Seat</strong><span>Deal 13 cards to each seat</span></div>
+              <div class="menu-tag">Play</div>
+            </button>
+          </section>
+          <footer class="menu-footer"><span>Privacy screen enabled between human turns</span><button class="link-button" data-action="menu">Main menu</button></footer>
+        </main>`;
+    }
+
+
+    function renderFriendsMenu() {
+      const linked = multiplayerBackendConfigured();
+      return `
+        <main class="screen menu-screen">
+          <section class="brand-block" style="padding-top: 6px;">
+            <button class="icon-btn" data-action="menu" aria-label="Back">‹</button>
+            <div class="eyebrow" style="margin-top:16px;">Private room</div>
+            <h1 class="screen-title">Play With Friends</h1>
+            <p class="menu-copy">Host a private table or join a friend with a room code.</p>
+          </section>
+
+          <section class="menu-card">
+            <div class="setup-grid">
+              <div class="setup-card">
+                <h3>Your name</h3>
+                <div class="name-list">
+                  <div class="name-field">
+                    <label for="mpName">Shown at the table</label>
+                    <input id="mpName" data-mp-name maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" value="${escapeHtml(multiplayer.playerName)}" placeholder="Player 1" />
+                  </div>
+                </div>
+              </div>
+              <button class="menu-button primary" data-action="createRoomShell">
+                <div class="menu-icon">＋</div>
+                <div class="menu-text"><strong>Create Room</strong><span>Host a private table for up to 4</span></div>
+                <div class="menu-tag">Host</div>
+              </button>
+              <button class="menu-button" data-action="joinRoomScreen">
+                <div class="menu-icon">⌁</div>
+                <div class="menu-text"><strong>Join Room</strong><span>Enter a friend's room code</span></div>
+                <div class="menu-tag muted">Code</div>
+              </button>
+              <div class="setup-card">
+                <h3>Connection link${linked ? ' · ready' : ''}</h3>
+                <p>Optional. Paste a server link for live rooms. Solo and Hot Seat need no setup.</p>
+                <input class="room-input plain" data-backend-url inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" value="${escapeHtml(multiplayerServerUrl)}" placeholder="Paste server link (optional)" />
+              </div>
+            </div>
+          </section>
+          <footer class="menu-footer"><span>${linked ? 'Live rooms ready' : 'Add a link for live rooms'}</span><button class="link-button" data-action="menu">Main menu</button></footer>
+        </main>`;
+    }
+
+    function renderJoinRoom() {
+      const code = normalizeRoomCode(multiplayer.joinCode);
+      return `
+        <main class="screen menu-screen">
+          <section class="brand-block" style="padding-top: 10px;">
+            <button class="icon-btn" data-action="friendsMenu" aria-label="Back">‹</button>
+            <div class="eyebrow" style="margin-top:18px;">Room code</div>
+            <h1 class="screen-title">Join Room</h1>
+            <p class="menu-copy">Enter the private code your host shared with you.</p>
+          </section>
+
+          <section class="menu-card">
+            <div class="setup-grid">
+              <div class="setup-card">
+                <h3>Your table name</h3>
+                <div class="name-list">
+                  <div class="name-field">
+                    <label for="mpJoinName">Display name</label>
+                    <input id="mpJoinName" data-mp-name maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" value="${escapeHtml(multiplayer.playerName)}" placeholder="Player 1" />
+                  </div>
+                </div>
+              </div>
+              <div class="setup-card">
+                <h3>Room code</h3>
+                <p>Codes are short and case-insensitive.</p>
+                <input class="room-input" data-join-code maxlength="6" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${escapeHtml(code)}" placeholder="ABCDE" />
+              </div>
+              <button class="menu-button primary" data-action="joinRoomShell" ${code.length >= 4 ? '' : 'disabled'}>
+                <div class="menu-icon">▶</div>
+                <div class="menu-text"><strong>Join Lobby</strong><span>${code.length >= 4 ? `Connect to ${escapeHtml(code)}` : 'Enter a room code first'}</span></div>
+                <div class="menu-tag">Join</div>
+              </button>
+            </div>
+          </section>
+          <footer class="menu-footer"><span>${escapeHtml(connectionLabel())}</span><button class="link-button" data-action="friendsMenu">Back</button></footer>
+        </main>`;
+    }
+
+    function renderRoomLobby() {
+      const code = multiplayer.roomCode || '-----';
+      const readyCount = multiplayer.seats.filter(s => !s.empty && s.ready).length;
+      const playerCount = multiplayer.seats.filter(s => !s.empty).length;
+      const canStart = multiplayer.connection === 'connected' && multiplayer.isHost && playerCount >= 2 && multiplayer.seats.filter(s => !s.empty).every(s => s.ready);
+      return `
+        <main class="screen menu-screen">
+          <section class="brand-block" style="padding-top: 10px;">
+            <button class="icon-btn" data-action="friendsMenu" aria-label="Back">‹</button>
+            <div class="eyebrow" style="margin-top:18px;">${multiplayer.isHost ? 'Host lobby' : 'Guest lobby'}</div>
+            <h1 class="screen-title">Room Lobby</h1>
+            <p class="menu-copy">Share the room code with up to three friends, then everyone marks ready.</p>
+          </section>
+
+          <section class="menu-card">
+            <div class="setup-grid">
+              <div class="connection-banner"><span class="status-dot"></span><div><strong>${escapeHtml(connectionLabel())}</strong>${escapeHtml(connectionCopy())}</div></div>
+              <div class="setup-card">
+                <h3>Room code</h3>
+                <div class="room-code-card"><div><div class="room-code">${escapeHtml(code)}</div><div class="room-code-label">Private table code</div></div></div>
+                <div class="secondary-actions">
+                  <button class="action-btn" data-action="copyRoomCode">Copy Code</button>
+                  <button class="action-btn" data-action="shareRoomCode">Share</button>
+                </div>
+              </div>
+              <div class="setup-card">
+                <h3>Players</h3>
+                <p>${playerCount}/4 seated · ${readyCount}/${Math.max(playerCount, 1)} ready</p>
+                <div class="lobby-list">${multiplayer.seats.map(renderLobbySeat).join('')}</div>
+              </div>
+              <button class="menu-button ${multiplayer.ready ? '' : 'primary'}" data-action="toggleReady">
+                <div class="menu-icon">${multiplayer.ready ? '✓' : '○'}</div>
+                <div class="menu-text"><strong>${multiplayer.ready ? 'Ready' : 'Mark Ready'}</strong><span>${multiplayer.ready ? 'Tap again to unready' : 'Lock your seat before the host starts'}</span></div>
+                <div class="menu-tag">Seat</div>
+              </button>
+              <button class="menu-button primary" data-action="startNetworkMatch" ${canStart ? '' : 'disabled'}>
+                <div class="menu-icon">▶</div>
+                <div class="menu-text"><strong>Start Match</strong><span>${canStart ? 'Deal cards and begin' : 'Host needs 2+ ready players'}</span></div>
+                <div class="menu-tag ${canStart ? '' : 'muted'}">Start</div>
+              </button>
+            </div>
+          </section>
+          <footer class="menu-footer"><span>${multiplayer.log[0] ? escapeHtml(multiplayer.log[0]) : 'Lobby initialized'}</span><button class="link-button" data-action="leaveLobby">Leave lobby</button></footer>
+        </main>`;
+    }
+
+    function renderLobbySeat(seat) {
+      const classes = ['lobby-seat'];
+      if (seat.self) classes.push('self');
+      if (seat.empty) classes.push('empty');
+      const sub = seat.empty ? 'Waiting for player' : `${seat.host ? 'Host' : 'Player'} · ${seat.connected ? 'present' : 'not connected'}`;
+      return `<div class="${classes.join(' ')}">
+        <div class="avatar">${escapeHtml(seat.avatar)}</div>
+        <div><strong>${escapeHtml(seat.name)}</strong><span>${escapeHtml(sub)}</span></div>
+        <div class="ready-pill ${seat.ready ? 'ready' : ''}">${seat.ready ? 'Ready' : (seat.empty ? 'Open' : 'Wait')}</div>
+      </div>`;
+    }
+
+    function getNetworkState() {
+      return networkGame && networkGame.state ? networkGame.state : null;
+    }
+
+    function getNetworkHand() {
+      return networkGame && Array.isArray(networkGame.hand) ? networkGame.hand : [];
+    }
+
+    function isNetworkMyTurn() {
+      const state = getNetworkState();
+      return !!(state && !state.roundOver && state.activeSeat === multiplayer.seat && multiplayer.connection === 'connected' && !actionLock);
+    }
+
+    function selectedNetworkCards() {
+      const hand = getNetworkHand();
+      return hand.filter(c => selected.has(c.id));
+    }
+
+    function evaluateNetworkSelection() {
+      const state = getNetworkState();
+      if (!state) return { ok: false, reason: 'Waiting' };
+      if (state.roundOver) return { ok: false, reason: 'Round complete' };
+      if (actionLock) return { ok: false, reason: 'Submitting move…' };
+      if (multiplayer.connection !== 'connected') return { ok: false, reason: 'Room disconnected' };
+      const pile = state.currentLead || null;
+      const currentCombo = pile && pile.combo ? pile.combo : null;
+      const cards = selectedNetworkCards();
+      if (!isNetworkMyTurn()) {
+        const active = (state.players || []).find(p => p.seat === state.activeSeat);
+        return { ok: false, reason: active ? `Waiting for ${active.name}` : 'Waiting for turn' };
+      }
+      if (!cards.length) return { ok: false, reason: currentCombo ? `Beat ${comboDescription(currentCombo)}` : 'Select a lead play' };
+      const combo = detectCombo(cards);
+      if (!combo) return { ok: false, reason: 'Not a legal combo' };
+      if (state.openingRequired && !cards.some(c => c.id === '3S')) return { ok: false, combo, reason: 'Opening play must include 3♠' };
+      if (!canBeat(combo, currentCombo)) return { ok: false, combo, reason: currentCombo ? `Must beat ${comboDescription(currentCombo)}` : 'Cannot lead with this' };
+      return { ok: true, combo, reason: comboDescription(combo) };
+    }
+
+    function renderNetworkMatch() {
+      const state = getNetworkState();
+      const hand = getNetworkHand();
+      const players = state && state.players ? state.players : [];
+      const me = players.find(p => p.seat === multiplayer.seat) || null;
+      const active = state && state.activeSeat ? (players.find(p => p.seat === state.activeSeat) || null) : null;
+      const activeName = active ? active.name : 'Waiting';
+      const pile = state && state.currentLead ? state.currentLead : null;
+      const evalResult = evaluateNetworkSelection();
+      const myTurn = isNetworkMyTurn();
+      const selectedCount = selected.size;
+      const roundOver = !!(state && state.roundOver);
+      const passDisabled = !myTurn || !pile || selectedCount > 0 || roundOver;
+      const playDisabled = !myTurn || !evalResult.ok || selectedCount === 0 || roundOver;
+      const resultRows = roundOver ? renderNetworkResults(state) : '';
+      const handCopy = roundOver
+        ? 'Round complete'
+        : myTurn
+          ? 'Your turn'
+          : active ? `${active.name} is choosing` : 'Waiting';
+      const statusLine = state && state.lastMoveText ? state.lastMoveText : 'Match started';
+      const centerSub = pile ? `${pile.playerName || 'Last player'} controls the pile` : (state && state.openingRequired ? 'Opening lead must include 3♠.' : 'Lead with any legal combo.');
+      return `
+        <main class="screen game-screen">
+          <header class="top-bar">
+            <button class="icon-btn" data-action="leaveLobby" aria-label="Leave">‹</button>
+            <div class="game-title-small"><strong>13 · Friends</strong><span>Room ${escapeHtml(multiplayer.roomCode || '-----')} · ${escapeHtml(statusLine)}</span></div>
+            <button class="score-pill" data-action="copyRoomCode" aria-label="Room code">${escapeHtml(multiplayer.roomCode || 'Room')}</button>
+          </header>
+
+          <section class="opponents">
+            ${players.filter(p => p.seat !== multiplayer.seat).map(p => renderNetworkSeat(p, state && state.activeSeat === p.seat)).join('')}
+          </section>
+
+          <section class="table-zone">
+            <div class="round-status">
+              <div class="status-copy"><strong>${roundOver ? 'Round complete' : `${escapeHtml(activeName)}'s turn`}</strong><span>${escapeHtml(centerSub)}</span></div>
+              <div class="combo-chip">${pile ? escapeHtml(pile.label) : 'Open Lead'}</div>
+            </div>
+            <div class="pile-wrap">
+              ${pile && pile.cards ? `<div class="played-cards">${pile.cards.map(c => renderCard(c, { played: true })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${state && state.openingRequired ? 'Opening play must include 3♠.' : 'Lead with any legal combo.'}</span></div>`}
+            </div>
+            ${resultRows}
+            <div class="log-strip">${(state && state.log ? state.log : multiplayer.log).slice(0, 8).map(item => `<div class="log-item">${escapeHtml(item)}</div>`).join('')}</div>
+          </section>
+
+          <section class="player-panel">
+            <div class="player-head">
+              <div><strong>${escapeHtml(me ? me.name : 'Your')} hand</strong> <span>${hand.length} cards · ${sortModeLabel()} · ${escapeHtml(handCopy)}</span></div>
+              <div class="validation ${evalResult.ok ? 'ok' : (selectedCount ? 'bad' : '')}">${escapeHtml(evalResult.reason)}</div>
+            </div>
+            <div class="hand-scroll">
+              <div class="hand-row">${sortCards(hand, sortMode).map(c => renderCard(c, { selected: selected.has(c.id), selectable: myTurn && !roundOver, ghosted: !myTurn && !roundOver })).join('')}</div>
+            </div>
+          </section>
+
+          <nav class="action-bar">
+            <button class="action-btn" data-action="copyRoomCode">Code</button>
+            <button class="action-btn" data-action="sort">Sort</button>
+            <button class="action-btn" data-action="networkHint" ${myTurn ? '' : 'disabled'}>Hint</button>
+            <button class="action-btn pass" data-action="networkPass" ${passDisabled ? 'disabled' : ''}>Pass</button>
+            <button class="action-btn play" data-action="networkPlay" ${playDisabled ? 'disabled' : ''}>Play</button>
+          </nav>
+        </main>`;
+    }
+
+    function renderNetworkResults(state) {
+      const players = state.players || [];
+      const rows = (state.placements || []).map((seat, i) => {
+        const p = players.find(player => player.seat === seat) || { name: `Seat ${seat}`, score: 0 };
+        const points = SCORE_BY_PLACE[i] || 0;
+        return `<div class="result-row"><strong>${ordinal(i + 1)} · ${escapeHtml(p.name)}</strong><span>${points >= 0 ? '+' : ''}${points} pts</span></div>`;
+      }).join('');
+      return `<div class="result-list" style="margin:10px 0 0;">${rows}</div>`;
+    }
+
+    function renderNetworkSeat(p, active) {
+      const classes = ['seat'];
+      if (active) classes.push('active');
+      if (p.passed) classes.push('passed');
+      if (p.finished) classes.push('finished');
+      const status = p.finished ? ordinal(p.place) : p.passed ? 'Passed' : `${p.cardCount} cards`;
+      const miniCount = Math.min(p.cardCount || 0, 7);
+      return `
+        <div class="${classes.join(' ')}">
+          <div class="seat-head">
+            <div class="avatar">${escapeHtml(p.avatar || initialsForName(p.name, 'P'))}</div>
+            <div class="seat-name"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(status)}</span></div>
+          </div>
+          <div class="mini-cards">${Array.from({ length: miniCount }, () => '<div class="card-back-mini"></div>').join('')}</div>
+        </div>`;
+    }
+
+    function renderHandoff() {
+      const active = activePlayer();
+      const currentLead = game.currentLead && game.currentLead.combo;
+      const prompt = game.openingRequired ? 'Opening play must include 3♠.' : currentLead ? `Beat ${comboDescription(currentLead)} or pass.` : 'You control the pile. Lead any legal combo.';
+      return `
+        <main class="handoff-screen">
+          <section class="handoff-card">
+            <div class="eyebrow">Private hand</div>
+            <div class="handoff-avatar">${escapeHtml(active.avatar)}</div>
+            <h1>${escapeHtml(active.name)}'s turn</h1>
+            <p>Pass the phone to ${escapeHtml(active.name)}. When they are ready, reveal their hand and continue the round.</p>
+            <button class="menu-button primary" data-action="revealHand" style="margin-top:10px;">
+              <div class="menu-icon">👁</div>
+              <div class="menu-text"><strong>Reveal Hand</strong><span>${escapeHtml(prompt)}</span></div>
+              <div class="menu-tag">Ready</div>
+            </button>
+            <div class="privacy-note">Other players should look away before this is tapped. The table state stays hidden until the active player reveals.</div>
+          </section>
+        </main>`;
+    }
+
+    function renderRulesScreen() {
+      return `
+        <main class="screen menu-screen">
+          <section class="brand-block" style="padding-top: 10px;">
+            <button class="icon-btn" data-action="menu" aria-label="Back">‹</button>
+            <h1 class="screen-title">Rules</h1>
+            <p class="menu-copy">This build uses a clean common Thirteen / Tiến Lên ruleset tuned for fast digital play.</p>
+          </section>
+          <section class="menu-card">
+            <div class="rules-list">
+              ${ruleRow('Rank order', '3 lowest → 2 highest')}
+              ${ruleRow('Suit order', '♠ < ♣ < ♦ < ♥')}
+              ${ruleRow('Opening lead', 'Must include 3♠')}
+              ${ruleRow('Valid plays', 'Single, pair, triple, straight, four, pair run')}
+              ${ruleRow('Passing', 'Passed players wait until the pile clears')}
+              ${ruleRow('Chops', 'Bombs can beat 2s')}
+              ${ruleRow('No 2s in runs', 'Straights and pair runs stop at A')}
+            </div>
+            <button class="menu-button primary" data-action="start" style="margin-top:10px;">
+              <div class="menu-icon">▶</div>
+              <div class="menu-text"><strong>Play a Round</strong><span>Learn fastest by playing</span></div>
+              <div class="menu-tag">Start</div>
+            </button>
+          </section>
+          <footer class="menu-footer"><span>Solo, hot seat, and room-code rules reference</span><button class="link-button" data-action="menu">Main menu</button></footer>
+        </main>`;
+    }
+
+    function ruleRow(a, b) {
+      return `<div class="rule-row"><strong>${a}</strong><span>${b}</span></div>`;
+    }
+
+    function renderGame() {
+      const active = game.players[game.activeIndex];
+      const handOwnerIndex = getHandOwnerIndex();
+      const handOwner = getHandOwner();
+      const evalResult = handOwner ? evaluateSelection() : { ok: false, reason: active && active.type === 'bot' ? 'CPU resolving turn' : 'Hands hidden' };
+      const isHumanTurn = active && active.type === 'human' && handOwnerIndex === game.activeIndex && !game.roundOver;
+      const selectedCount = selected.size;
+      const passDisabled = !isHumanTurn || !game.currentLead || selectedCount > 0;
+      const playDisabled = !isHumanTurn || !evalResult.ok || selectedCount === 0;
+      const centerLabel = game.currentLead ? comboDescription(game.currentLead.combo) : 'Open Lead';
+      const centerBy = game.currentLead ? `${game.players[game.currentLead.playerIndex].name} controls the pile` : (active ? `${active.name} leads` : 'Round complete');
+      const centerBySafe = escapeHtml(centerBy);
+      const activeStatusSafe = active ? escapeHtml(active.name + (active.type === 'human' ? ', your turn' : ' is thinking')) : 'Round complete';
+      const seats = game.players.map((p, i) => ({ p, i })).filter(x => x.i !== handOwnerIndex);
+      const modeLabel = game.mode === 'hotseat' ? 'Hot Seat' : 'Solo';
+      const scoreLabel = handOwner ? handOwner.score : '—';
+
+      return `
+        <main class="screen game-screen">
+          <header class="top-bar">
+            <button class="icon-btn" data-action="confirmMenu" aria-label="Exit">‹</button>
+            <div class="game-title-small"><strong>13 · ${modeLabel}</strong><span>Round ${game.round} · ${game.lastMoveText}</span></div>
+            <button class="score-pill" data-action="openResult" aria-label="Score">${scoreLabel}</button>
+          </header>
+
+          <section class="opponents ${seats.length === 4 ? 'four' : ''}">
+            ${seats.map(({ p, i }) => renderSeat(p, i)).join('')}
+          </section>
+
+          <section class="table-zone">
+            <div class="round-status">
+              <div class="status-copy"><strong>${activeStatusSafe}</strong><span>${centerBySafe}</span></div>
+              <div class="combo-chip">${centerLabel}</div>
+            </div>
+            <div class="pile-wrap">
+              ${game.currentLead ? `<div class="played-cards">${game.currentLead.cards.map(c => renderCard(c, { played: true })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${game.openingRequired ? 'Opening play must include 3♠.' : 'Lead with any legal combo.'}</span></div>`}
+            </div>
+            <div class="log-strip">${game.log.slice(0, 8).map(item => `<div class="log-item">${escapeHtml(item)}</div>`).join('')}</div>
+          </section>
+
+          <section class="player-panel">
+            ${handOwner ? `
+              <div class="player-head">
+                <div><strong>${escapeHtml(handOwner.name)}'s hand</strong> <span>${handOwner.hand.length} cards · ${sortModeLabel()}</span></div>
+                <div class="validation ${evalResult.ok ? 'ok' : (selectedCount ? 'bad' : '')}">${escapeHtml(evalResult.reason)}</div>
+              </div>
+              <div class="hand-scroll">
+                <div class="hand-row">
+                  ${sortCards(handOwner.hand, sortMode).map(c => renderCard(c, { selected: selected.has(c.id), selectable: isHumanTurn, ghosted: !isHumanTurn && !game.roundOver })).join('')}
+                </div>
+              </div>` : `
+              <div class="hidden-hand-panel"><div><strong>Hands hidden</strong><span>${active && active.type === 'bot' ? `${escapeHtml(active.name)} is playing automatically.` : 'Reveal the active player hand to continue.'}</span></div></div>`}
+          </section>
+
+          <nav class="action-bar">
+            <button class="action-btn" data-action="hint" ${isHumanTurn ? '' : 'disabled'}>Hint</button>
+            <button class="action-btn" data-action="sort" ${handOwner ? '' : 'disabled'}>Sort</button>
+            <button class="action-btn pass" data-action="pass" ${passDisabled ? 'disabled' : ''}>Pass</button>
+            <button class="action-btn play" data-action="play" ${playDisabled ? 'disabled' : ''}>Play</button>
+          </nav>
+        </main>`;
+    }
+
+    function renderSeat(p, index) {
+      const classes = ['seat'];
+      if (game.activeIndex === index) classes.push('active');
+      if (p.passed) classes.push('passed');
+      if (p.finished) classes.push('finished');
+      const status = p.finished ? ordinal(p.place) : p.passed ? 'Passed' : `${p.hand.length} cards`;
+      const miniCount = Math.min(p.hand.length, 7);
+      return `
+        <div class="${classes.join(' ')}">
+          <div class="seat-head">
+            <div class="avatar">${escapeHtml(p.avatar)}</div>
+            <div class="seat-name"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(status)}</span></div>
+          </div>
+          <div class="mini-cards">${Array.from({ length: miniCount }, () => '<div class="card-back-mini"></div>').join('')}</div>
+        </div>`;
+    }
+
+    function renderCard(card, opts = {}) {
+      const color = card.suit === 'D' || card.suit === 'H' ? 'red' : 'black';
+      const classes = ['card', color];
+      if (opts.selected) classes.push('selected');
+      if (opts.played) classes.push('played');
+      if (opts.selectable && !opts.played) classes.push('selectable');
+      if (opts.ghosted) classes.push('ghosted');
+      const attrs = opts.played ? '' : `data-card="${card.id}" role="button" aria-label="${cardLong(card)}"`;
+      const sym = SUIT_SYMBOL[card.suit];
+      const rank = card.rank;
+
+      // Classic playing-card pip positions [xPercent, yPercent, flippedForBottomHalf]
+      const PIP_LAYOUTS = {
+        2:  [[50,10,false],[50,90,true]],
+        3:  [[50,10,false],[50,50,false],[50,90,true]],
+        4:  [[26,12,false],[74,12,false],[26,88,true],[74,88,true]],
+        5:  [[26,12,false],[74,12,false],[50,50,false],[26,88,true],[74,88,true]],
+        6:  [[26,12,false],[74,12,false],[26,50,false],[74,50,false],[26,88,true],[74,88,true]],
+        7:  [[26,11,false],[74,11,false],[50,30,false],[26,50,false],[74,50,false],[26,89,true],[74,89,true]],
+        8:  [[26,10,false],[74,10,false],[50,29,false],[26,48,false],[74,48,false],[50,71,true],[26,90,true],[74,90,true]],
+        9:  [[26,10,false],[74,10,false],[26,37,false],[74,37,false],[50,50,false],[26,63,true],[74,63,true],[26,90,true],[74,90,true]],
+        10: [[26,9,false],[74,9,false],[50,24,false],[26,37,false],[74,37,false],[26,63,true],[74,63,true],[50,76,true],[26,91,true],[74,91,true]]
+      };
+
+      const corner = pos => `<span class="corner ${pos}"><span class="cr">${rank}</span><span class="cs">${sym}</span></span>`;
+      let center;
+      if (rank === 'J' || rank === 'Q' || rank === 'K') {
+        center = `<span class="face"><span class="face-letter">${rank}</span><span class="face-suit">${sym}</span></span>`;
+      } else if (rank === 'A') {
+        center = `<span class="ace">${sym}</span>`;
+      } else {
+        const n = rank === '10' ? 10 : Number(rank);
+        const layout = PIP_LAYOUTS[n] || [[50,50,false]];
+        const pips = layout.map(([x, y, flip]) => `<span class="pip${flip ? ' flip' : ''}" style="left:${x}%;top:${y}%">${sym}</span>`).join('');
+        center = `<span class="pips">${pips}</span>`;
+      }
+
+      return `<div class="${classes.join(' ')}" ${attrs}>${corner('tl')}<span class="card-face">${center}</span>${corner('br')}</div>`;
+    }
+
+    function sortModeLabel() {
+      if (sortMode === 'combo') return 'combo sort';
+      if (sortMode === 'suit') return 'suit sort';
+      return 'rank sort';
+    }
+
+    function renderModal() {
+      let html = '';
+      if (modal === 'result') html = resultModal();
+      if (modal === 'exit') html = exitModal();
+      if (modal === 'score') html = scoreModal();
+      app.insertAdjacentHTML('beforeend', html);
+      bindEvents();
+    }
+
+    function resultModal() {
+      const rows = game.placements.map((idx, i) => {
+        const p = game.players[idx];
+        const points = SCORE_BY_PLACE[i] || 0;
+        return `<div class="result-row"><strong>${ordinal(i + 1)} · ${escapeHtml(p.name)}</strong><span>${points >= 0 ? '+' : ''}${points} pts</span></div>`;
+      }).join('');
+      const winner = game.players[game.placements[0]];
+      const soloWon = game.mode === 'solo' && game.placements[0] === 0;
+      const title = game.mode === 'solo'
+        ? (soloWon ? 'You went out first.' : `${escapeHtml(winner.name)} took the round.`)
+        : `${escapeHtml(winner.name)} went out first.`;
+      const copy = game.mode === 'hotseat'
+        ? 'Hot Seat round complete. Keep the phone moving and start the next deal when the table is ready.'
+        : (soloWon ? 'Clean finish. Your streak continues.' : 'The table punished one slow hand. Reset, sort tighter, and save power cards for key turns.');
+      return `<div class="modal-backdrop"><section class="modal">
+        <div class="eyebrow">${game.mode === 'hotseat' ? 'Hot Seat' : 'Round'} complete</div>
+        <h2>${title}</h2>
+        <p>${copy}</p>
+        <div class="result-list">${rows}</div>
+        <div class="modal-actions">
+          <button class="action-btn" data-action="menu">Menu</button>
+          <button class="action-btn play" data-action="startSameMode">Next Round</button>
+        </div>
+        <div class="small-note">Stats: ${stats.rounds} total rounds · ${stats.wins} solo wins · current solo streak ${stats.streak}</div>
+      </section></div>`;
+    }
+
+    function exitModal() {
+      return `<div class="modal-backdrop"><section class="modal">
+        <h2>Leave this round?</h2>
+        <p>Your current hand will be discarded. This build uses quick rounds, so there is no mid-hand save yet.</p>
+        <div class="modal-actions">
+          <button class="action-btn" data-action="closeModal">Stay</button>
+          <button class="action-btn pass" data-action="menu">Leave</button>
+        </div>
+      </section></div>`;
+    }
+
+    function scoreModal() {
+      const rows = game.players.map(p => `<div class="result-row"><strong>${escapeHtml(p.name)}</strong><span>${p.score >= 0 ? '+' : ''}${p.score} pts · ${p.hand.length} cards</span></div>`).join('');
+      return `<div class="modal-backdrop"><section class="modal">
+        <h2>Table score</h2>
+        <p>Round placement determines points: 1st +3, 2nd +1, 3rd 0, 4th −2.</p>
+        <div class="result-list">${rows}</div>
+        <div class="modal-actions"><button class="action-btn play wide" data-action="closeModal">Back to table</button></div>
+      </section></div>`;
+    }
+
+    function bindEvents() {
+      app.querySelectorAll('[data-action]').forEach(btn => {
+        btn.onclick = (event) => handleAction(btn.dataset.action, event);
+      });
+      app.querySelectorAll('[data-card]').forEach(el => {
+        el.onclick = () => toggleCard(el.dataset.card);
+      });
+      app.querySelectorAll('[data-name-index]').forEach(input => {
+        input.oninput = () => {
+          const index = Number(input.dataset.nameIndex);
+          hotseatConfig.playerNames[index] = input.value;
+        };
+        input.onblur = () => {
+          const index = Number(input.dataset.nameIndex);
+          const fallback = `Player ${index + 1}`;
+          hotseatConfig.playerNames[index] = cleanPlayerName(input.value, fallback);
+          input.value = hotseatConfig.playerNames[index];
+          render();
+        };
+      });
+      app.querySelectorAll('[data-mp-name]').forEach(input => {
+        input.oninput = () => { multiplayer.playerName = input.value; };
+        input.onblur = () => { saveMultiplayerName(); input.value = multiplayer.playerName; render(); };
+      });
+      app.querySelectorAll('[data-join-code]').forEach(input => {
+        input.oninput = () => {
+          multiplayer.joinCode = normalizeRoomCode(input.value);
+          input.value = multiplayer.joinCode;
+        };
+      });
+      app.querySelectorAll('[data-backend-url]').forEach(input => {
+        input.oninput = () => { multiplayer.serverUrl = input.value; };
+        input.onblur = () => { saveMultiplayerServerUrl(input.value); input.value = multiplayerServerUrl; render(); };
+      });
+    }
+
+    function handleAction(action, event) {
+      if (action === 'start') return startNewGame('solo');
+      if (action === 'startHotseat') return startNewGame('hotseat');
+      if (action === 'startSameMode') return startNewGame(game && game.mode === 'hotseat' ? 'hotseat' : 'solo');
+      if (action === 'hotseatSetup') { screen = 'hotseatSetup'; modal = null; game = null; selected.clear(); render(); return; }
+      if (action === 'friendsMenu') { screen = 'friendsMenu'; modal = null; game = null; selected.clear(); render(); return; }
+      if (action === 'joinRoomScreen') { saveMultiplayerName(); screen = 'joinRoom'; modal = null; render(); return; }
+      if (action === 'createRoomShell') return createRoomShell();
+      if (action === 'joinRoomShell') return joinRoomShell();
+      if (action === 'toggleReady') return toggleLobbyReady();
+      if (action === 'copyRoomCode') return copyRoomCode();
+      if (action === 'shareRoomCode') return shareRoomCode();
+      if (action === 'startNetworkMatch') return startNetworkMatch();
+      if (action === 'leaveLobby') { closeMultiplayerSocket(); networkGame = null; multiplayer = createMultiplayerState(); screen = 'friendsMenu'; render(); return; }
+      if (action === 'setHumans') { const btn = event && event.target.closest('[data-count]'); if (btn) { hotseatConfig.humanCount = Number(btn.dataset.count); for (let i = 0; i < 4; i++) hotseatConfig.playerNames[i] = hotseatConfig.playerNames[i] || `Player ${i + 1}`; } render(); return; }
+      if (action === 'revealHand') { if (game) { game.handOffRequired = false; selected.clear(); render(); } return; }
+      if (action === 'rules') { screen = 'rules'; modal = null; render(); return; }
+      if (action === 'menu') { clearTimeout(botTimer); closeMultiplayerSocket(); networkGame = null; screen = 'menu'; modal = null; game = null; selected.clear(); render(); return; }
+      if (action === 'confirmMenu') { modal = 'exit'; render(); return; }
+      if (action === 'closeModal') { modal = null; render(); maybeBotTurn(); return; }
+      if (action === 'openResult') { if (game) { modal = 'score'; render(); } return; }
+      if (action === 'resetStats') { stats = { rounds: 0, wins: 0, bestStreak: 0, streak: 0 }; saveStats(); showToast('Stats reset.'); render(); return; }
+      if (screen === 'networkMatch') {
+        if (action === 'sort') return cycleSort();
+        if (action === 'networkHint') return networkHintMove();
+        if (action === 'networkPass') return networkPassMove();
+        if (action === 'networkPlay') return networkPlayMove();
+        return;
+      }
+      if (!game || game.roundOver) return;
+      if (action === 'sort') return cycleSort();
+      if (action === 'hint') return hintMove();
+      if (action === 'pass') return humanPass();
+      if (action === 'play') return humanPlay();
+    }
+
+    function toggleCard(id) {
+      if (screen === 'networkMatch') {
+        if (actionLock || !isNetworkMyTurn()) return;
+        const handIds = new Set(getNetworkHand().map(c => c.id));
+        if (!handIds.has(id)) return;
+        if (selected.has(id)) selected.delete(id);
+        else selected.add(id);
+        render();
+        return;
+      }
+      if (!game || game.roundOver || actionLock) return;
+      const active = game.players[game.activeIndex];
+      if (!active || active.type !== 'human' || handoffNeeded()) return;
+      if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      render();
+    }
+
+    function cycleSort() {
+      sortMode = sortMode === 'rank' ? 'combo' : sortMode === 'combo' ? 'suit' : 'rank';
+      const owner = getHandOwner();
+      if (owner) owner.hand = sortCards(owner.hand, sortMode);
+      showToast(`Sorted by ${sortMode === 'combo' ? 'combo groups' : sortMode}.`);
+      render();
+    }
+
+    function hintMove() {
+      if (!game || game.roundOver) return;
+      const active = game.players[game.activeIndex];
+      if (!active || active.type !== 'human') return;
+      const moves = getLegalMoves(active.hand, game.currentLead && game.currentLead.combo, game.openingRequired);
+      if (!moves.length) {
+        selected.clear();
+        showToast(game.currentLead ? 'No legal play. Passing is correct.' : 'No legal lead found.');
+        render();
+        return;
+      }
+      moves.sort((a, b) => moveCost(a, active) - moveCost(b, active));
+      selected = new Set(moves[0].cards.map(c => c.id));
+      showToast(`Hint: ${comboDescription(moves[0])}.`);
+      render();
+    }
+
+    function humanPlay() {
+      if (actionLock) return;
+      const active = game.players[game.activeIndex];
+      if (!active || active.type !== 'human') return;
+      const evalResult = evaluateSelection();
+      if (!evalResult.ok) {
+        showToast(evalResult.reason);
+        return;
+      }
+      const cards = selectedCardsFor(active);
+      selected.clear();
+      playMove(game.activeIndex, cards);
+      if (isHotSeatGame()) prepareHotSeatPrivacy();
+      render();
+      maybeBotTurn();
+    }
+
+    function humanPass() {
+      if (actionLock) return;
+      const active = game.players[game.activeIndex];
+      if (!active || active.type !== 'human') return;
+      selected.clear();
+      passMove(game.activeIndex);
+      if (isHotSeatGame()) prepareHotSeatPrivacy();
+      render();
+      maybeBotTurn();
+    }
+
+    function networkHintMove() {
+      const state = getNetworkState();
+      if (!state || !isNetworkMyTurn()) return;
+      const currentCombo = state.currentLead && state.currentLead.combo ? state.currentLead.combo : null;
+      const moves = getLegalMoves(getNetworkHand(), currentCombo, state.openingRequired);
+      if (!moves.length) {
+        selected.clear();
+        showToast(currentCombo ? 'No legal play. Passing is correct.' : 'No legal lead found.');
+        render();
+        return;
+      }
+      const pseudoPlayer = { hand: getNetworkHand(), style: 'human' };
+      moves.sort((a, b) => moveCost(a, pseudoPlayer) - moveCost(b, pseudoPlayer));
+      selected = new Set(moves[0].cards.map(c => c.id));
+      showToast(`Hint: ${comboDescription(moves[0])}.`);
+      render();
+    }
+
+    function networkPlayMove() {
+      if (actionLock) return;
+      const evalResult = evaluateNetworkSelection();
+      if (!evalResult.ok) {
+        showToast(evalResult.reason);
+        return;
+      }
+      const cardIds = selectedNetworkCards().map(c => c.id);
+      if (!cardIds.length) return;
+      selected.clear();
+      actionLock = true;
+      if (!sendMultiplayer('play', { cardIds })) actionLock = false;
+      render();
+    }
+
+    function networkPassMove() {
+      if (actionLock) return;
+      const state = getNetworkState();
+      if (!state || !isNetworkMyTurn()) return;
+      if (selected.size) {
+        showToast('Clear selected cards before passing.');
+        return;
+      }
+      if (!state.currentLead) {
+        showToast('You are leading. Play a combo to start the pile.');
+        return;
+      }
+      actionLock = true;
+      if (!sendMultiplayer('pass')) actionLock = false;
+      render();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>'"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[ch]));
+    }
+
+    render();
+  })();
+  </script>
+</body>
+</html>
