@@ -2,8 +2,9 @@
 
 This document defines the first authoritative companion-server contract. The
 existing browser lobby uses compatible route and message names. Card and
-combination rules now live in the shared module; later patches will strengthen
-reconnect storage and add authoritative match state transitions.
+combination rules live in the shared module, and authoritative match state is
+implemented by the companion server. A later patch will strengthen reconnect
+storage and recovery.
 
 ## Invariants
 
@@ -139,7 +140,8 @@ lobby payload for each socket rather than broadcasting one serialized object.
 
 #### `match_state`
 
-This message will be implemented by the authoritative match-state patch:
+Sent separately to each authenticated player after a match starts and after
+every accepted action:
 
 ```json
 {
@@ -148,11 +150,13 @@ This message will be implemented by the authoritative match-state patch:
     "phase": "playing",
     "activeSeat": 1,
     "openingRequired": true,
+    "openingCardId": "3S",
     "currentLead": null,
     "players": [
       {
         "seat": 1,
         "name": "Player 1",
+        "type": "human",
         "cardCount": 13,
         "passed": false,
         "finished": false,
@@ -210,7 +214,9 @@ Rejects an action without closing a healthy socket:
 ```
 
 The server will require the sender to be the host, at least two occupied seats,
-and all occupied seats to be ready.
+and all occupied seats to be connected and ready. The server fills unoccupied
+seats with bots before shuffling and dealing, preserving a four-seat table with
+13 cards per seat and a guaranteed 3♠ opener.
 
 #### `play`
 

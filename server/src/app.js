@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { MatchEngine } from './match-engine.js';
 import { RoomError, RoomStore, cleanClientId, cleanPlayerName } from './room-store.js';
 
 const DEFAULT_GAME_FILE = fileURLToPath(new URL('../../Thirteen.html', import.meta.url));
@@ -14,7 +15,8 @@ export function createThirteenServer({
   port = 4313,
   gameFile = DEFAULT_GAME_FILE,
   rulesFile = DEFAULT_RULES_FILE,
-  roomStore = new RoomStore()
+  roomStore = new RoomStore(),
+  matchEngine = new MatchEngine()
 } = {}) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES });
   const http = createHttpServer((request, response) => {
@@ -54,12 +56,16 @@ export function createThirteenServer({
       seat: player.seat,
       isHost: player.isHost
     });
-    broadcastLobby(roomStore, room);
+    if (room.phase === 'playing' || room.phase === 'complete') {
+      broadcastMatch(matchEngine, room);
+    } else {
+      broadcastLobby(roomStore, room);
+    }
 
     socket.on('message', raw => {
       try {
         const message = JSON.parse(raw.toString());
-        handleSocketMessage({ message, socket, room, player, roomStore });
+        handleSocketMessage({ message, room, player, roomStore, matchEngine });
       } catch (error) {
         const normalized = normalizeError(error);
         sendSocket(socket, {
@@ -75,7 +81,8 @@ export function createThirteenServer({
       player.socket = null;
       player.connected = false;
       room.log.unshift(`${player.name} disconnected.`);
-      broadcastLobby(roomStore, room);
+      if (room.match) broadcastMatch(matchEngine, room);
+      else broadcastLobby(roomStore, room);
     });
   });
 
@@ -83,6 +90,7 @@ export function createThirteenServer({
     host,
     port,
     roomStore,
+    matchEngine,
     http,
     async listen() {
       await Promise.all([access(gameFile), access(rulesFile)]);
@@ -154,7 +162,7 @@ async function handleHttp(request, response, { gameFile, rulesFile, roomStore })
   throw new RoomError('Route not found.', 'NOT_FOUND', 404);
 }
 
-function handleSocketMessage({ message, socket, room, player, roomStore }) {
+function handleSocketMessage({ message, room, player, roomStore, matchEngine }) {
   if (!message || typeof message.type !== 'string') {
     throw new RoomError('A message type is required.', 'INVALID_MESSAGE');
   }
@@ -166,24 +174,40 @@ function handleSocketMessage({ message, socket, room, player, roomStore }) {
   }
 
   if (message.type === 'start_match') {
+    if (room.phase !== 'lobby' || room.match) {
+      throw new RoomError('This match has already started.', 'MATCH_STARTED', 409);
+    }
     if (!player.isHost) {
       throw new RoomError('Only the host can start the match.', 'HOST_REQUIRED', 403);
     }
     if (room.players.length < 2) {
       throw new RoomError('At least two players are required.', 'PLAYERS_REQUIRED', 409);
     }
-    if (!room.players.every(candidate => candidate.ready)) {
-      throw new RoomError('Every connected player must be ready.', 'PLAYERS_NOT_READY', 409);
+    if (!room.players.every(candidate => candidate.connected && candidate.ready)) {
+      throw new RoomError('Every player must be connected and ready.', 'PLAYERS_NOT_READY', 409);
     }
-    throw new RoomError(
-      'The authoritative match engine is the next server patch.',
-      'MATCH_ENGINE_PENDING',
-      501
-    );
+    const match = matchEngine.createMatch(room.players);
+    matchEngine.runBots(match);
+    room.match = match;
+    room.phase = match.phase;
+    broadcastMatch(matchEngine, room);
+    return;
   }
 
-  if (message.type === 'play' || message.type === 'pass') {
-    throw new RoomError('No match is currently active.', 'MATCH_NOT_ACTIVE', 409);
+  if (message.type === 'play') {
+    matchEngine.play(room.match, player.seat, message.cardIds);
+    matchEngine.runBots(room.match);
+    room.phase = room.match.phase;
+    broadcastMatch(matchEngine, room);
+    return;
+  }
+
+  if (message.type === 'pass') {
+    matchEngine.pass(room.match, player.seat);
+    matchEngine.runBots(room.match);
+    room.phase = room.match.phase;
+    broadcastMatch(matchEngine, room);
+    return;
   }
 
   throw new RoomError('Unknown message type.', 'UNKNOWN_MESSAGE');
@@ -193,6 +217,17 @@ function broadcastLobby(roomStore, room) {
   for (const player of room.players) {
     if (!player.socket || player.socket.readyState !== WebSocket.OPEN) continue;
     sendSocket(player.socket, roomStore.publicLobby(room, player));
+  }
+}
+
+function broadcastMatch(matchEngine, room) {
+  if (!room.match) return;
+  const connections = new Map(
+    room.players.map(player => [player.seat, player.connected])
+  );
+  for (const player of room.players) {
+    if (!player.socket || player.socket.readyState !== WebSocket.OPEN) continue;
+    sendSocket(player.socket, matchEngine.viewFor(room.match, player.seat, connections));
   }
 }
 

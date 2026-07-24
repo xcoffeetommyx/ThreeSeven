@@ -1311,7 +1311,8 @@
     const MP_CLIENT_KEY = 'thirteen.multiplayer.client.v1';
     const MP_NAME_KEY = 'thirteen.multiplayer.name.v1';
     const MP_BACKEND_KEY = 'thirteen.multiplayer.backend.v1';
-    const DEFAULT_MULTIPLAYER_SERVER_URL = ''; // Optional baked-in server link for live rooms
+    const DEFAULT_MULTIPLAYER_SERVER_URL =
+      location.protocol === 'http:' || location.protocol === 'https:' ? location.origin : '';
 
     const cpuNames = ['Linh', 'Bao', 'Mai'];
     const cpuStyles = ['steady', 'pressure', 'patient'];
@@ -2316,7 +2317,7 @@
             <button class="icon-btn" data-action="friendsMenu" aria-label="Back">‹</button>
             <div class="eyebrow" style="margin-top:18px;">${multiplayer.isHost ? 'Host lobby' : 'Guest lobby'}</div>
             <h1 class="screen-title">Room Lobby</h1>
-            <p class="menu-copy">Share the room code with up to three friends, then everyone marks ready.</p>
+            <p class="menu-copy">Share the room code with up to three friends, then everyone marks ready. Bots fill any open seats when the host starts.</p>
           </section>
 
           <section class="menu-card">
@@ -2342,7 +2343,7 @@
               </button>
               <button class="menu-button primary" data-action="startNetworkMatch" ${canStart ? '' : 'disabled'}>
                 <div class="menu-icon">▶</div>
-                <div class="menu-text"><strong>Start Match</strong><span>${canStart ? 'Deal cards and begin' : 'Host needs 2+ ready players'}</span></div>
+                <div class="menu-text"><strong>Start Match</strong><span>${canStart ? 'Deal cards · bots fill open seats' : 'Host needs 2+ ready players'}</span></div>
                 <div class="menu-tag ${canStart ? '' : 'muted'}">Start</div>
               </button>
             </div>

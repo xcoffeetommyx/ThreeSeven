@@ -29,7 +29,22 @@ test('browser entry point still reaches Hot Seat setup and starts a round', asyn
   assert.match(browser.app.innerHTML, /(?:handoff-screen|screen game-screen)/);
 });
 
-async function loadBrowserGame() {
+test('browser entry point uses its companion-server origin automatically', async () => {
+  const browser = await loadBrowserGame({
+    protocol: 'https:',
+    origin: 'https://thirteen.example.ts.net'
+  });
+
+  browser.actions.get('friendsMenu').onclick({});
+
+  assert.match(browser.app.innerHTML, /Live rooms ready/);
+  assert.match(
+    browser.app.innerHTML,
+    /value="https:\/\/thirteen\.example\.ts\.net"/
+  );
+});
+
+async function loadBrowserGame(browserLocation = { protocol: 'file:', origin: 'null' }) {
   const html = await readFile(htmlUrl, 'utf8');
   assert.match(html, /<script src="\.\/shared\/rules\.js"><\/script>/);
 
@@ -79,10 +94,7 @@ async function loadBrowserGame() {
       }
     },
     navigator: {},
-    location: {
-      protocol: 'file:',
-      origin: 'null'
-    },
+    location: browserLocation,
     setTimeout() {
       return 1;
     },

@@ -50,10 +50,13 @@ authoritative protocol and privacy invariants.
 
 The first server patch implements static game delivery, health reporting,
 private room creation and joining, authenticated WebSocket lobby connections,
-readiness, and host/start validation. The card and combination rules are now
-captured in characterization tests and extracted for browser/server reuse.
-Match play remains disabled until the next patch adds authoritative match state
-transitions around those rules.
+readiness, and host/start validation. The server now also owns the shuffle,
+deal, private hands, play/pass validation, pile control, bot turns, placements,
+and scoring. Two to four connected people may start; server bots fill the
+remaining seats so every match retains the existing four-seat, 13-card rules.
+
+Reconnect-token persistence and recovery after a page refresh remain the next
+networking boundary.
 
 Install dependencies and run it:
 
