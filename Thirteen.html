@@ -88,6 +88,7 @@
       font-family: var(--font-ui);
       overflow-x: hidden;
       touch-action: manipulation;
+      overscroll-behavior-y: none;
     }
 
     body {
@@ -984,6 +985,7 @@
       display: flex;
       gap: 6px;
       overflow-x: auto;
+      overscroll-behavior: contain;
       scrollbar-width: none;
       padding: 4px 0 0;
     }
@@ -1048,6 +1050,7 @@
 
     .hand-scroll {
       overflow-x: auto;
+      overscroll-behavior: contain;
       scrollbar-width: none;
       padding: 4px 13px 14px;
     }
@@ -1264,6 +1267,7 @@
       width: min(100%, 540px);
       max-height: min(86svh, 760px);
       overflow: auto;
+      overscroll-behavior: contain;
       background: var(--rail);
       border: 1px solid var(--line-strong);
       box-shadow: var(--shadow);
@@ -1388,6 +1392,8 @@
     let roomRecoveryVersion = 0;
     let lastPileSignature = null;
     let lastTurnSignature = null;
+    let wakeLock = null;
+    let wakeLockRequestInFlight = false;
     let hotseatConfig = { humanCount: 4, playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'] };
     let multiplayerServerUrl = cleanServerUrl(localStorage.getItem(MP_BACKEND_KEY) || DEFAULT_MULTIPLAYER_SERVER_URL);
     let multiplayer = createMultiplayerState();
@@ -2314,6 +2320,8 @@
         const nextHandScroll = app.querySelector('.hand-scroll');
         if (nextHandScroll) nextHandScroll.scrollLeft = savedScrollLeft;
       }
+
+      syncWakeLock();
     }
 
     function renderMenu() {
@@ -3186,9 +3194,46 @@
       });
     }
 
+    // Keeps the screen awake while a match is on screen, so it doesn't
+    // sleep mid-round while waiting on a slow opponent.
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator) || wakeLockRequestInFlight || wakeLock) return;
+      wakeLockRequestInFlight = true;
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } catch (_) {
+        wakeLock = null;
+      } finally {
+        wakeLockRequestInFlight = false;
+      }
+    }
+
+    function releaseWakeLock() {
+      wakeLockRequestInFlight = false;
+      if (!wakeLock) return;
+      const lock = wakeLock;
+      wakeLock = null;
+      lock.release().catch(() => {});
+    }
+
+    function syncWakeLock() {
+      const wantsLock = screen === 'game' || screen === 'networkMatch';
+      if (wantsLock) requestWakeLock();
+      else releaseWakeLock();
+    }
+
+    function initWakeLock() {
+      if (!('wakeLock' in navigator)) return;
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') syncWakeLock();
+      });
+    }
+
     render();
     resumePersistedRoomSession();
     registerServiceWorker();
+    initWakeLock();
   })();
   </script>
 </body>
