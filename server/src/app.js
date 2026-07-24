@@ -1,0 +1,252 @@
+import { createReadStream } from 'node:fs';
+import { access } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer, WebSocket } from 'ws';
+import { RoomError, RoomStore, cleanClientId, cleanPlayerName } from './room-store.js';
+
+const DEFAULT_GAME_FILE = fileURLToPath(new URL('../../Thirteen.html', import.meta.url));
+const MAX_BODY_BYTES = 16 * 1024;
+
+export function createThirteenServer({
+  host = '0.0.0.0',
+  port = 4313,
+  gameFile = DEFAULT_GAME_FILE,
+  roomStore = new RoomStore()
+} = {}) {
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES });
+  const http = createHttpServer((request, response) => {
+    handleHttp(request, response, { gameFile, roomStore }).catch(error => {
+      sendError(response, error);
+    });
+  });
+
+  http.on('upgrade', (request, socket, head) => {
+    try {
+      const url = new URL(request.url, 'http://thirteen.local');
+      const match = url.pathname.match(/^\/api\/rooms\/([A-Za-z0-9]+)\/ws$/);
+      if (!match) return rejectUpgrade(socket, 404, 'Not Found');
+
+      const clientId = cleanClientId(url.searchParams.get('clientId'));
+      const token = url.searchParams.get('token') || '';
+      const session = roomStore.authenticate(match[1], clientId, token);
+      sockets.handleUpgrade(request, socket, head, websocket => {
+        sockets.emit('connection', websocket, request, session);
+      });
+    } catch (error) {
+      const status = error instanceof RoomError ? error.status : 500;
+      rejectUpgrade(socket, status, status === 401 ? 'Unauthorized' : 'Bad Request');
+    }
+  });
+
+  sockets.on('connection', (socket, _request, { room, player }) => {
+    if (player.socket && player.socket.readyState === WebSocket.OPEN) {
+      player.socket.close(4001, 'Replaced by a newer connection');
+    }
+    player.socket = socket;
+    player.connected = true;
+
+    sendSocket(socket, {
+      type: 'welcome',
+      roomCode: room.code,
+      seat: player.seat,
+      isHost: player.isHost
+    });
+    broadcastLobby(roomStore, room);
+
+    socket.on('message', raw => {
+      try {
+        const message = JSON.parse(raw.toString());
+        handleSocketMessage({ message, socket, room, player, roomStore });
+      } catch (error) {
+        const normalized = normalizeError(error);
+        sendSocket(socket, {
+          type: 'error',
+          error: normalized.message,
+          code: normalized.code
+        });
+      }
+    });
+
+    socket.on('close', () => {
+      if (player.socket !== socket) return;
+      player.socket = null;
+      player.connected = false;
+      room.log.unshift(`${player.name} disconnected.`);
+      broadcastLobby(roomStore, room);
+    });
+  });
+
+  return {
+    host,
+    port,
+    roomStore,
+    http,
+    async listen() {
+      await access(gameFile);
+      await new Promise((resolve, reject) => {
+        http.once('error', reject);
+        http.listen(port, host, resolve);
+      });
+      return http.address();
+    },
+    async close() {
+      for (const client of sockets.clients) client.close(1001, 'Server shutting down');
+      await new Promise(resolve => sockets.close(resolve));
+      if (!http.listening) return;
+      await new Promise((resolve, reject) => {
+        http.close(error => error ? reject(error) : resolve());
+      });
+    }
+  };
+}
+
+async function handleHttp(request, response, { gameFile, roomStore }) {
+  const url = new URL(request.url, 'http://thirteen.local');
+
+  if (request.method === 'GET' && url.pathname === '/health') {
+    return sendJson(response, 200, {
+      ok: true,
+      service: 'thirteen-server',
+      version: 1
+    });
+  }
+
+  if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/Thirteen.html')) {
+    response.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-cache'
+    });
+    createReadStream(gameFile).pipe(response);
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/rooms') {
+    const body = await readJson(request);
+    const session = roomStore.create({
+      clientId: cleanClientId(body.clientId),
+      name: cleanPlayerName(body.name)
+    });
+    return sendJson(response, 201, sessionResponse(session));
+  }
+
+  const joinMatch = url.pathname.match(/^\/api\/rooms\/([A-Za-z0-9]+)\/join$/);
+  if (request.method === 'POST' && joinMatch) {
+    const body = await readJson(request);
+    const session = roomStore.join(joinMatch[1], {
+      clientId: cleanClientId(body.clientId),
+      name: cleanPlayerName(body.name)
+    });
+    return sendJson(response, 200, sessionResponse(session));
+  }
+
+  throw new RoomError('Route not found.', 'NOT_FOUND', 404);
+}
+
+function handleSocketMessage({ message, socket, room, player, roomStore }) {
+  if (!message || typeof message.type !== 'string') {
+    throw new RoomError('A message type is required.', 'INVALID_MESSAGE');
+  }
+
+  if (message.type === 'set_ready') {
+    roomStore.setReady(room, player, message.ready);
+    broadcastLobby(roomStore, room);
+    return;
+  }
+
+  if (message.type === 'start_match') {
+    if (!player.isHost) {
+      throw new RoomError('Only the host can start the match.', 'HOST_REQUIRED', 403);
+    }
+    if (room.players.length < 2) {
+      throw new RoomError('At least two players are required.', 'PLAYERS_REQUIRED', 409);
+    }
+    if (!room.players.every(candidate => candidate.ready)) {
+      throw new RoomError('Every connected player must be ready.', 'PLAYERS_NOT_READY', 409);
+    }
+    throw new RoomError(
+      'The authoritative match engine is the next server patch.',
+      'MATCH_ENGINE_PENDING',
+      501
+    );
+  }
+
+  if (message.type === 'play' || message.type === 'pass') {
+    throw new RoomError('No match is currently active.', 'MATCH_NOT_ACTIVE', 409);
+  }
+
+  throw new RoomError('Unknown message type.', 'UNKNOWN_MESSAGE');
+}
+
+function broadcastLobby(roomStore, room) {
+  for (const player of room.players) {
+    if (!player.socket || player.socket.readyState !== WebSocket.OPEN) continue;
+    sendSocket(player.socket, roomStore.publicLobby(room, player));
+  }
+}
+
+function sessionResponse({ room, player }) {
+  return {
+    ok: true,
+    roomCode: room.code,
+    seat: player.seat,
+    isHost: player.isHost,
+    token: player.token
+  };
+}
+
+async function readJson(request) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > MAX_BODY_BYTES) {
+      throw new RoomError('Request body is too large.', 'BODY_TOO_LARGE', 413);
+    }
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new RoomError('Request body must be valid JSON.', 'INVALID_JSON');
+  }
+}
+
+function sendJson(response, status, payload) {
+  const body = JSON.stringify(payload);
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'cache-control': 'no-store'
+  });
+  response.end(body);
+}
+
+function sendError(response, error) {
+  const normalized = normalizeError(error);
+  if (response.headersSent) {
+    response.destroy();
+    return;
+  }
+  sendJson(response, normalized.status, {
+    ok: false,
+    error: normalized.message,
+    code: normalized.code
+  });
+}
+
+function normalizeError(error) {
+  if (error instanceof RoomError) return error;
+  console.error(error);
+  return new RoomError('Internal server error.', 'INTERNAL_ERROR', 500);
+}
+
+function sendSocket(socket, payload) {
+  socket.send(JSON.stringify(payload));
+}
+
+function rejectUpgrade(socket, status, reason) {
+  socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`);
+  socket.destroy();
+}

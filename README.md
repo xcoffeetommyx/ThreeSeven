@@ -41,8 +41,32 @@ The first networking milestone is:
 > private hand.
 
 See [`docs/current-game.md`](./docs/current-game.md) for the baseline inventory.
-Protocol and server architecture documentation will be added alongside the
-first server patch.
+See [`docs/multiplayer-protocol.md`](./docs/multiplayer-protocol.md) for the
+authoritative protocol and privacy invariants.
+
+## Companion server
+
+The first server patch implements static game delivery, health reporting,
+private room creation and joining, authenticated WebSocket lobby connections,
+readiness, and host/start validation. Match play deliberately remains disabled
+until the existing rules are captured in tests and extracted into a shared
+module.
+
+Install dependencies and run it:
+
+```bash
+npm install
+npm start
+```
+
+The default address is `http://127.0.0.1:4313`. Override it with `HOST` and
+`PORT` environment variables.
+
+Run the automated checks with:
+
+```bash
+npm test
+```
 
 ## Repository layout
 
@@ -50,8 +74,12 @@ first server patch.
 .
 ├── Thirteen.html          # Existing self-contained playable game
 ├── README.md
-└── docs/
-    └── current-game.md    # Baseline behavior and technical inventory
+├── docs/
+│   ├── current-game.md    # Baseline behavior and technical inventory
+│   └── multiplayer-protocol.md
+├── server/
+│   └── src/               # Companion HTTP/WebSocket server
+└── test/                  # Server and room privacy tests
 ```
 
 ## Development principles
