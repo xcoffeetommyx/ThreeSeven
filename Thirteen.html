@@ -265,6 +265,16 @@
 
     .menu-button:active { transform: scale(.985); }
 
+    @media (hover: hover) and (pointer: fine) {
+      .menu-button:hover {
+        border-color: rgba(224, 189, 107, .32);
+        background: rgba(245, 238, 221, 0.07);
+      }
+      .menu-button.primary:hover {
+        border-color: rgba(224, 189, 107, .55);
+      }
+    }
+
     .menu-icon {
       width: 44px;
       height: 44px;
@@ -336,6 +346,11 @@
       text-decoration: none;
       padding: 8px 4px;
       font-weight: 700;
+      transition: color .15s ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .link-button:hover { color: var(--gold); }
     }
 
     /* ---------- Setup cards ---------- */
@@ -378,6 +393,14 @@
       font-weight: 800;
       font-family: var(--font-display);
       font-size: 17px;
+      transition: border-color .15s ease, background .15s ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .segment-btn:not(.active):hover {
+        border-color: rgba(224, 189, 107, .3);
+        background: rgba(245, 238, 221, 0.08);
+      }
     }
 
     .segment-btn.active {
@@ -721,6 +744,14 @@
       color: var(--text);
       font-weight: 700;
       font-size: 20px;
+      transition: border-color .15s ease, background .15s ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .icon-btn:hover {
+        border-color: rgba(224, 189, 107, .32);
+        background: rgba(245, 238, 221, 0.09);
+      }
     }
 
     .game-title-small { min-width: 0; text-align: center; }
@@ -1100,6 +1131,8 @@
       pointer-events: none;
     }
 
+    .card.selectable { cursor: pointer; }
+
     /* A fanned/overlapping hand stacks cards in DOM order, so a card
        raised by a tap or a selection needs to jump above its
        overlapping neighbors regardless of where it sits in the hand. */
@@ -1110,6 +1143,21 @@
       box-shadow: 0 20px 34px rgba(0,0,0,.38), 0 0 0 3px var(--gold);
       filter: saturate(1.05);
       z-index: 5;
+    }
+
+    /* Keyboard focus (Tab through the hand) gets its own ring so it
+       reads distinctly from a mouse hover or the selected/lifted state. */
+    .card.selectable:focus-visible {
+      outline: none;
+      box-shadow: var(--shadow-card), 0 0 0 3px rgba(224, 189, 107, .6);
+      z-index: 3;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .card.selectable:hover:not(.selected) {
+        transform: translateY(-8px);
+        z-index: 3;
+      }
     }
 
     .card.ghosted { opacity: .5; filter: grayscale(.3); }
@@ -1220,7 +1268,7 @@
       font-size: 13px;
       font-weight: 800;
       letter-spacing: 0;
-      transition: transform .13s ease, background .13s ease;
+      transition: transform .13s ease, background .13s ease, border-color .13s ease, filter .13s ease;
     }
 
     .action-btn:active:not(:disabled) { transform: scale(.97); }
@@ -1235,6 +1283,18 @@
       background: rgba(229, 128, 121, .08);
       border-color: rgba(229, 128, 121, .24);
       color: #f0d3cf;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .action-btn:not(:disabled):hover {
+        border-color: rgba(224, 189, 107, .3);
+        background: rgba(245, 238, 221, 0.09);
+      }
+      .action-btn.play:not(:disabled):hover { filter: brightness(1.08); }
+      .action-btn.pass:not(:disabled):hover {
+        border-color: rgba(229, 128, 121, .4);
+        background: rgba(229, 128, 121, .14);
+      }
     }
 
     /* ---------- Toast / modal ---------- */
@@ -1323,6 +1383,13 @@
       .table-zone { padding: 15px; }
       .hand-row { min-height: calc(var(--card-h) + 26px); }
       .action-btn { min-height: 52px; }
+    }
+
+    /* Give the table more breathing room once there's real desktop
+       width to spend, instead of a phone-width column floating in a
+       wide window. */
+    @media (min-width: 900px) {
+      .app { width: min(100%, 680px); }
     }
 
     @media (max-height: 680px) {
@@ -2907,7 +2974,9 @@
       if (opts.played && opts.enter) classes.push('enter');
       if (opts.selectable && !opts.played) classes.push('selectable');
       if (opts.ghosted) classes.push('ghosted');
-      const attrs = opts.played ? '' : `data-card="${card.id}" role="button" aria-label="${cardLong(card)}"`;
+      const attrs = opts.played
+        ? ''
+        : `data-card="${card.id}" role="button" tabindex="${opts.selectable ? '0' : '-1'}" aria-pressed="${opts.selected ? 'true' : 'false'}" aria-label="${cardLong(card)}"`;
       const style = opts.played && opts.enter && opts.delayIndex
         ? ` style="animation-delay:${Math.min(opts.delayIndex, 5) * 35}ms"`
         : '';
@@ -3012,6 +3081,11 @@
       });
       app.querySelectorAll('[data-card]').forEach(el => {
         el.onclick = () => toggleCard(el.dataset.card);
+        el.onkeydown = (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+          event.preventDefault();
+          toggleCard(el.dataset.card);
+        };
       });
       app.querySelectorAll('[data-name-index]').forEach(input => {
         input.oninput = () => {
@@ -3272,11 +3346,25 @@
       });
     }
 
+    // Escape clears the current selection -- only meaningful (and only
+    // wired up) on the game screens, so it can never interfere with the
+    // text inputs on setup/lobby screens.
+    function initKeyboardShortcuts() {
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        if (screen !== 'game' && screen !== 'networkMatch') return;
+        if (!selected.size) return;
+        selected.clear();
+        render();
+      });
+    }
+
     render();
     resumePersistedRoomSession();
     registerServiceWorker();
     initWakeLock();
     initHandFanResize();
+    initKeyboardShortcuts();
   })();
   </script>
 </body>
