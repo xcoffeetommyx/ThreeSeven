@@ -1,0 +1,13 @@
+node_modules
+data
+coverage
+test
+docs
+.git
+.gitignore
+.env
+.env.*
+*.md
+docker-compose.yml
+Dockerfile
+.dockerignore

@@ -5,11 +5,11 @@
   "description": "Tiến Lên browser game and authoritative companion server",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.5.0"
   },
   "scripts": {
-    "start": "node server/src/index.js",
-    "test": "node --test"
+    "start": "node --experimental-sqlite server/src/index.js",
+    "test": "node --experimental-sqlite --test"
   },
   "dependencies": {
     "ws": "^8.18.0"

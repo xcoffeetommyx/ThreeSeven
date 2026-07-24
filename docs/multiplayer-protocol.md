@@ -3,8 +3,10 @@
 This document defines the first authoritative companion-server contract. The
 existing browser lobby uses compatible route and message names. Card and
 combination rules live in the shared module, and authoritative match state is
-implemented by the companion server. A later patch will strengthen reconnect
-storage and recovery.
+implemented by the companion server. Room and match state is snapshotted to
+SQLite as it changes, so reconnect storage and recovery survive a server
+restart; see [`README.md`](../README.md#companion-server) for the persistence
+and Docker details.
 
 ## Invariants
 

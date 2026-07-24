@@ -62,9 +62,15 @@ opening the replacement WebSocket. Unexpected disconnects pause at the human
 seat. Voluntary lobby departures free their seat; voluntary mid-match
 departures become bots so the table can continue.
 
-Rooms remain in process memory. Fully disconnected rooms expire after 30
-minutes, while completed rooms expire after 15 minutes. Durable SQLite
-snapshots and Docker packaging are the next deployment boundary.
+Every room and in-progress match is snapshotted to a SQLite database (via
+Node's built-in `node:sqlite`) on each meaningful change. On startup the
+server restores unexpired rooms and matches from that database, so an
+in-progress game survives a process restart; reconnecting players use the
+normal reconnect endpoint to recover their seat and private hand. A graceful
+shutdown (`SIGINT`/`SIGTERM`) marks every seat disconnected, writes a final
+snapshot, and closes the database cleanly before the process exits. Fully
+disconnected rooms still expire after 30 minutes, and completed rooms after
+15 minutes; expired rooms are dropped from the database as well as memory.
 
 Install dependencies and run it:
 
@@ -74,7 +80,11 @@ npm start
 ```
 
 The default address is `http://127.0.0.1:4313`. Override it with `HOST` and
-`PORT` environment variables.
+`PORT` environment variables. The SQLite file defaults to `data/thirteen.sqlite3`
+in the repository root; override its location with the `DB_FILE` environment
+variable. `node:sqlite` is an experimental Node API, so `npm start` and
+`npm test` pass `--experimental-sqlite`; the flag is a no-op on Node versions
+where it has already been stabilized.
 
 Run the automated checks with:
 
@@ -82,20 +92,38 @@ Run the automated checks with:
 npm test
 ```
 
+### Docker
+
+The server has no native dependencies, so the image is a plain `node:22-slim`
+build with `npm ci --omit=dev`. It runs as a non-root user and stores its
+SQLite database on a `/data` volume so state survives container recreation:
+
+```bash
+docker compose up --build
+```
+
+This publishes the server on `http://127.0.0.1:4313` and persists
+`/data/thirteen.sqlite3` in the named `thirteen-data` volume. Restarting or
+recreating the container restores every unexpired room and match from that
+volume. Override `HOST`, `PORT`, or `DB_FILE` via the `environment:` block in
+[`docker-compose.yml`](./docker-compose.yml) if needed.
+
 ## Repository layout
 
 ```text
 .
 ├── Thirteen.html          # Playable browser entry point
 ├── README.md
+├── Dockerfile
+├── docker-compose.yml
 ├── docs/
 │   ├── current-game.md    # Baseline behavior and technical inventory
 │   └── multiplayer-protocol.md
 ├── shared/
 │   └── rules.js           # Canonical browser/server card rules
 ├── server/
-│   └── src/               # Companion HTTP/WebSocket server
-└── test/                  # Server and room privacy tests
+│   └── src/               # Companion HTTP/WebSocket server, SQLite persistence
+└── test/                  # Server, room, and restart/persistence tests
 ```
 
 ## Development principles

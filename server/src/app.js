@@ -17,6 +17,7 @@ export function createThirteenServer({
   rulesFile = DEFAULT_RULES_FILE,
   roomStore = new RoomStore(),
   matchEngine = new MatchEngine(),
+  snapshotStore = null,
   cleanupIntervalMs = 60 * 1000
 } = {}) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES });
@@ -85,8 +86,8 @@ export function createThirteenServer({
     socket.on('close', () => {
       if (player.socket !== socket) return;
       player.socket = null;
-      roomStore.setConnected(room, player, false);
       room.log.unshift(`${player.name} disconnected.`);
+      roomStore.setConnected(room, player, false);
       if (room.match) broadcastMatch(matchEngine, room);
       else broadcastLobby(roomStore, room);
     });
@@ -108,12 +109,21 @@ export function createThirteenServer({
     },
     async close() {
       if (cleanupTimer) clearInterval(cleanupTimer);
+      for (const room of roomStore.rooms.values()) {
+        for (const player of room.players) {
+          if (!player.socket) continue;
+          player.socket = null;
+          roomStore.setConnected(room, player, false);
+        }
+      }
       for (const client of sockets.clients) client.close(1001, 'Server shutting down');
       await new Promise(resolve => sockets.close(resolve));
-      if (!http.listening) return;
-      await new Promise((resolve, reject) => {
-        http.close(error => error ? reject(error) : resolve());
-      });
+      if (http.listening) {
+        await new Promise((resolve, reject) => {
+          http.close(error => error ? reject(error) : resolve());
+        });
+      }
+      snapshotStore?.close();
     }
   };
 }
@@ -191,6 +201,7 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
       matchEngine.replaceWithBot(room.match, player.seat);
       matchEngine.runBots(room.match);
       room.phase = room.match.phase;
+      roomStore.touch(room);
       broadcastMatch(matchEngine, room);
     } else {
       broadcastLobby(roomStore, room);

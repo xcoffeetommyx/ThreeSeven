@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { hydrateRoom } from './snapshot-store.js';
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 4;
@@ -17,13 +18,25 @@ export class RoomStore {
     randomBytesFn = randomBytes,
     now = Date.now,
     abandonedRoomTtlMs = 30 * 60 * 1000,
-    completedRoomTtlMs = 15 * 60 * 1000
+    completedRoomTtlMs = 15 * 60 * 1000,
+    snapshotStore = null,
+    restoredRooms = []
   } = {}) {
     this.rooms = new Map();
     this.randomBytes = randomBytesFn;
     this.now = now;
     this.abandonedRoomTtlMs = abandonedRoomTtlMs;
     this.completedRoomTtlMs = completedRoomTtlMs;
+    this.snapshotStore = snapshotStore;
+
+    for (const snapshot of restoredRooms) {
+      const room = hydrateRoom(snapshot, this.now());
+      if (this.#isExpired(room, this.now())) {
+        this.snapshotStore?.delete(room.code);
+        continue;
+      }
+      this.rooms.set(room.code, room);
+    }
   }
 
   create({ clientId, name }) {
@@ -40,6 +53,7 @@ export class RoomStore {
     this.rooms.set(roomCode, room);
     const player = this.#addPlayer(room, { clientId, name, isHost: true });
     room.log.unshift(`${player.name} created the room.`);
+    this.touch(room);
     return { room, player };
   }
 
@@ -70,6 +84,7 @@ export class RoomStore {
     let room = this.rooms.get(normalized);
     if (room && this.#isExpired(room, this.now())) {
       this.rooms.delete(normalized);
+      this.snapshotStore?.delete(normalized);
       room = null;
     }
     if (!room) throw new RoomError('Room not found.', 'ROOM_NOT_FOUND', 404);
@@ -137,6 +152,7 @@ export class RoomStore {
 
   touch(room) {
     room.lastActivityAt = this.now();
+    this.snapshotStore?.save(room);
   }
 
   sweepExpired() {
@@ -145,6 +161,7 @@ export class RoomStore {
     for (const [code, room] of this.rooms) {
       if (!this.#isExpired(room, now)) continue;
       this.rooms.delete(code);
+      this.snapshotStore?.delete(code);
       expired.push(code);
     }
     return expired;

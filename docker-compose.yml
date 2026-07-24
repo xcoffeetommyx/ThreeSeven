@@ -1,0 +1,16 @@
+services:
+  thirteen:
+    build: .
+    image: thirteen-server:latest
+    restart: unless-stopped
+    ports:
+      - "4313:4313"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4313
+      DB_FILE: /data/thirteen.sqlite3
+    volumes:
+      - thirteen-data:/data
+
+volumes:
+  thirteen-data:

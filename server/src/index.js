@@ -1,8 +1,20 @@
+import { fileURLToPath } from 'node:url';
 import { createThirteenServer } from './app.js';
+import { RoomStore } from './room-store.js';
+import { SnapshotStore } from './snapshot-store.js';
+
+const DEFAULT_DB_FILE = fileURLToPath(new URL('../../data/thirteen.sqlite3', import.meta.url));
 
 const port = parsePort(process.env.PORT);
 const host = process.env.HOST || '0.0.0.0';
-const server = createThirteenServer({ host, port });
+const dbFile = process.env.DB_FILE || DEFAULT_DB_FILE;
+
+const snapshotStore = new SnapshotStore({ file: dbFile });
+const restoredRooms = snapshotStore.loadAll();
+const roomStore = new RoomStore({ snapshotStore, restoredRooms });
+console.log(`Restored ${roomStore.rooms.size} room(s) from ${dbFile}.`);
+
+const server = createThirteenServer({ host, port, roomStore, snapshotStore });
 
 try {
   const address = await server.listen();
