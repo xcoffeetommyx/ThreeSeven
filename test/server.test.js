@@ -73,6 +73,41 @@ test('serves health, the game, and an authenticated lobby', async t => {
   await waitFor(() =>
     messages.some(message => message.type === 'lobby' && message.you.ready === true)
   );
+
+  const replacementSession = await postJson(
+    `${origin}/api/rooms/${hostSession.roomCode}/reconnect`,
+    {
+      clientId: 'client_host_test',
+      token: hostSession.token
+    }
+  );
+  const replaced = new Promise(resolve => {
+    socket.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+  });
+  const replacement = await openSocket(
+    origin,
+    replacementSession,
+    'client_host_test'
+  );
+  t.after(() => replacement.socket.close());
+  assert.deepEqual(await replaced, {
+    code: 4001,
+    reason: 'Replaced by a newer connection'
+  });
+  await waitFor(() => replacement.messages.some(message => message.type === 'lobby'));
+  assert.equal(latest(replacement.messages, 'lobby').you.seat, 1);
+
+  const voluntarilyClosed = new Promise(resolve => {
+    replacement.socket.once('close', (code, reason) => {
+      resolve({ code, reason: reason.toString() });
+    });
+  });
+  replacement.socket.send(JSON.stringify({ type: 'leave_room' }));
+  assert.deepEqual(await voluntarilyClosed, { code: 1000, reason: 'Left room' });
+  const remainingPlayers = server.roomStore.get(hostSession.roomCode).players;
+  assert.equal(remainingPlayers.length, 1);
+  assert.equal(remainingPlayers[0].seat, 2);
+  assert.equal(remainingPlayers[0].isHost, true);
 });
 
 test('starts an authoritative private match and accepts validated plays', async t => {
@@ -152,6 +187,56 @@ test('starts an authoritative private match and accepts validated plays', async 
   assert.equal(hostAfterPlay.state.currentLead.cards[0].id, '3S');
   assert.equal(guestAfterPlay.hand.length, 13);
   assert.equal(JSON.stringify(guestAfterPlay).includes('"4S"'), false);
+
+  const hostBeforeDisconnect = host.messages.filter(message => message.type === 'match_state').length;
+  const guestHandBeforeRefresh = guestAfterPlay.hand.map(card => card.id);
+  const guestClosed = new Promise(resolve => guest.socket.once('close', resolve));
+  guest.socket.close();
+  await guestClosed;
+  await waitFor(() =>
+    host.messages.filter(message => message.type === 'match_state').length >
+      hostBeforeDisconnect &&
+    latest(host.messages, 'match_state').state.players
+      .find(player => player.seat === 2).connected === false
+  );
+
+  const recoveredSession = await postJson(
+    `${origin}/api/rooms/${hostSession.roomCode}/reconnect`,
+    {
+      clientId: 'match_guest_client',
+      token: guestSession.token
+    }
+  );
+  assert.equal(recoveredSession.seat, 2);
+  assert.notEqual(recoveredSession.token, guestSession.token);
+
+  const recoveredGuest = await openSocket(
+    origin,
+    recoveredSession,
+    'match_guest_client'
+  );
+  t.after(() => recoveredGuest.socket.close());
+  await waitFor(() =>
+    recoveredGuest.messages.some(message => message.type === 'match_state')
+  );
+  const recoveredView = latest(recoveredGuest.messages, 'match_state');
+  assert.deepEqual(recoveredView.hand.map(card => card.id), guestHandBeforeRefresh);
+  assert.equal(recoveredView.state.activeSeat, 2);
+  assert.equal(recoveredView.state.currentLead.cards[0].id, '3S');
+
+  const staleResponse = await fetch(
+    `${origin}/api/rooms/${hostSession.roomCode}/reconnect`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        clientId: 'match_guest_client',
+        token: guestSession.token
+      })
+    }
+  );
+  assert.equal(staleResponse.status, 401);
+  assert.equal((await staleResponse.json()).code, 'INVALID_SESSION');
 });
 
 async function postJson(url, body) {

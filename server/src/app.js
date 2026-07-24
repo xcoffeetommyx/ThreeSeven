@@ -16,9 +16,14 @@ export function createThirteenServer({
   gameFile = DEFAULT_GAME_FILE,
   rulesFile = DEFAULT_RULES_FILE,
   roomStore = new RoomStore(),
-  matchEngine = new MatchEngine()
+  matchEngine = new MatchEngine(),
+  cleanupIntervalMs = 60 * 1000
 } = {}) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES });
+  const cleanupTimer = cleanupIntervalMs > 0
+    ? setInterval(() => roomStore.sweepExpired(), cleanupIntervalMs)
+    : null;
+  cleanupTimer?.unref();
   const http = createHttpServer((request, response) => {
     handleHttp(request, response, { gameFile, rulesFile, roomStore }).catch(error => {
       sendError(response, error);
@@ -35,6 +40,7 @@ export function createThirteenServer({
       const token = url.searchParams.get('token') || '';
       const session = roomStore.authenticate(match[1], clientId, token);
       sockets.handleUpgrade(request, socket, head, websocket => {
+        roomStore.confirmSession(session.player, token);
         sockets.emit('connection', websocket, request, session);
       });
     } catch (error) {
@@ -48,7 +54,7 @@ export function createThirteenServer({
       player.socket.close(4001, 'Replaced by a newer connection');
     }
     player.socket = socket;
-    player.connected = true;
+    roomStore.setConnected(room, player, true);
 
     sendSocket(socket, {
       type: 'welcome',
@@ -65,7 +71,7 @@ export function createThirteenServer({
     socket.on('message', raw => {
       try {
         const message = JSON.parse(raw.toString());
-        handleSocketMessage({ message, room, player, roomStore, matchEngine });
+        handleSocketMessage({ message, socket, room, player, roomStore, matchEngine });
       } catch (error) {
         const normalized = normalizeError(error);
         sendSocket(socket, {
@@ -79,7 +85,7 @@ export function createThirteenServer({
     socket.on('close', () => {
       if (player.socket !== socket) return;
       player.socket = null;
-      player.connected = false;
+      roomStore.setConnected(room, player, false);
       room.log.unshift(`${player.name} disconnected.`);
       if (room.match) broadcastMatch(matchEngine, room);
       else broadcastLobby(roomStore, room);
@@ -101,6 +107,7 @@ export function createThirteenServer({
       return http.address();
     },
     async close() {
+      if (cleanupTimer) clearInterval(cleanupTimer);
       for (const client of sockets.clients) client.close(1001, 'Server shutting down');
       await new Promise(resolve => sockets.close(resolve));
       if (!http.listening) return;
@@ -159,12 +166,37 @@ async function handleHttp(request, response, { gameFile, rulesFile, roomStore })
     return sendJson(response, 200, sessionResponse(session));
   }
 
+  const reconnectMatch = url.pathname.match(/^\/api\/rooms\/([A-Za-z0-9]+)\/reconnect$/);
+  if (request.method === 'POST' && reconnectMatch) {
+    const body = await readJson(request);
+    const session = roomStore.reconnect(reconnectMatch[1], {
+      clientId: cleanClientId(body.clientId),
+      token: String(body.token || '')
+    });
+    return sendJson(response, 200, sessionResponse(session));
+  }
+
   throw new RoomError('Route not found.', 'NOT_FOUND', 404);
 }
 
-function handleSocketMessage({ message, room, player, roomStore, matchEngine }) {
+function handleSocketMessage({ message, socket, room, player, roomStore, matchEngine }) {
   if (!message || typeof message.type !== 'string') {
     throw new RoomError('A message type is required.', 'INVALID_MESSAGE');
+  }
+
+  if (message.type === 'leave_room') {
+    player.socket = null;
+    roomStore.removePlayer(room, player);
+    if (room.match && !room.match.roundOver) {
+      matchEngine.replaceWithBot(room.match, player.seat);
+      matchEngine.runBots(room.match);
+      room.phase = room.match.phase;
+      broadcastMatch(matchEngine, room);
+    } else {
+      broadcastLobby(roomStore, room);
+    }
+    socket.close(1000, 'Left room');
+    return;
   }
 
   if (message.type === 'set_ready') {
@@ -190,6 +222,7 @@ function handleSocketMessage({ message, room, player, roomStore, matchEngine }) 
     matchEngine.runBots(match);
     room.match = match;
     room.phase = match.phase;
+    roomStore.touch(room);
     broadcastMatch(matchEngine, room);
     return;
   }
@@ -198,6 +231,7 @@ function handleSocketMessage({ message, room, player, roomStore, matchEngine }) 
     matchEngine.play(room.match, player.seat, message.cardIds);
     matchEngine.runBots(room.match);
     room.phase = room.match.phase;
+    roomStore.touch(room);
     broadcastMatch(matchEngine, room);
     return;
   }
@@ -206,6 +240,7 @@ function handleSocketMessage({ message, room, player, roomStore, matchEngine }) 
     matchEngine.pass(room.match, player.seat);
     matchEngine.runBots(room.match);
     room.phase = room.match.phase;
+    roomStore.touch(room);
     broadcastMatch(matchEngine, room);
     return;
   }

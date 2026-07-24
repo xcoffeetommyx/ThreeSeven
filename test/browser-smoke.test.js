@@ -44,7 +44,83 @@ test('browser entry point uses its companion-server origin automatically', async
   );
 });
 
-async function loadBrowserGame(browserLocation = { protocol: 'file:', origin: 'null' }) {
+test('browser entry point restores a persisted room with a rotated token', async () => {
+  const serverUrl = 'https://thirteen.example.ts.net';
+  const clientId = 'client_restore_123';
+  const oldToken = 'old-private-token';
+  const sockets = [];
+  const requests = [];
+
+  class FakeWebSocket {
+    static OPEN = 1;
+
+    constructor(url) {
+      this.url = url;
+      this.readyState = 0;
+      sockets.push(this);
+    }
+
+    close() {}
+  }
+
+  const browser = await loadBrowserGame(
+    { protocol: 'https:', origin: serverUrl },
+    {
+      initialStorage: {
+        'thirteen.multiplayer.client.v1': clientId,
+        'thirteen.multiplayer.session.v1': JSON.stringify({
+          serverUrl,
+          roomCode: 'K7P4Q',
+          clientId,
+          token: oldToken,
+          playerName: 'Returning Player',
+          isHost: false
+        })
+      },
+      WebSocketImpl: FakeWebSocket,
+      fetchImpl: async (url, options) => {
+        requests.push({ url, options });
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return {
+              ok: true,
+              roomCode: 'K7P4Q',
+              seat: 2,
+              isHost: false,
+              token: 'rotated-private-token'
+            };
+          }
+        };
+      }
+    }
+  );
+
+  await waitFor(() => sockets.length === 1);
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, `${serverUrl}/api/rooms/K7P4Q/reconnect`);
+  assert.deepEqual(JSON.parse(requests[0].options.body), {
+    clientId,
+    token: oldToken
+  });
+  assert.match(sockets[0].url, /token=rotated-private-token/);
+  assert.equal(
+    JSON.parse(browser.storage.get('thirteen.multiplayer.session.v1')).token,
+    'rotated-private-token'
+  );
+  assert.match(browser.app.innerHTML, /Room Lobby/);
+});
+
+async function loadBrowserGame(
+  browserLocation = { protocol: 'file:', origin: 'null' },
+  {
+    initialStorage = {},
+    fetchImpl,
+    WebSocketImpl
+  } = {}
+) {
   const html = await readFile(htmlUrl, 'utf8');
   assert.match(html, /<script src="\.\/shared\/rules\.js"><\/script>/);
 
@@ -75,8 +151,8 @@ async function loadBrowserGame(browserLocation = { protocol: 'file:', origin: 'n
       remove() {}
     }
   };
-  const storage = new Map();
-  const context = vm.createContext({
+  const storage = new Map(Object.entries(initialStorage));
+  const globals = {
     ThirteenRules: rules,
     document: {
       getElementById(id) {
@@ -91,6 +167,9 @@ async function loadBrowserGame(browserLocation = { protocol: 'file:', origin: 'n
       },
       setItem(key, value) {
         storage.set(key, String(value));
+      },
+      removeItem(key) {
+        storage.delete(key);
       }
     },
     navigator: {},
@@ -100,8 +179,19 @@ async function loadBrowserGame(browserLocation = { protocol: 'file:', origin: 'n
     },
     clearTimeout() {},
     console
-  });
+  };
+  if (fetchImpl) globals.fetch = fetchImpl;
+  if (WebSocketImpl) globals.WebSocket = WebSocketImpl;
+  const context = vm.createContext(globals);
 
   new vm.Script(inlineScripts[0][1], { filename: 'Thirteen.html' }).runInContext(context);
-  return { app, actions };
+  return { app, actions, storage };
+}
+
+async function waitFor(predicate, timeoutMs = 1_000) {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for condition.');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
 }

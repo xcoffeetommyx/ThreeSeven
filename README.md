@@ -36,7 +36,8 @@ player's private hand, and support reconnection. The browser will remain
 responsible for presentation and may evaluate a selection locally for immediate
 feedback, but the server will make the final decision.
 
-The first networking milestone is:
+The first networking milestone is now covered by automated engine, browser,
+and two-client integration tests:
 
 > Two browser sessions can create and join a private room, finish a valid
 > round, and reconnect after a refresh without receiving another player's
@@ -55,8 +56,15 @@ deal, private hands, play/pass validation, pile control, bot turns, placements,
 and scoring. Two to four connected people may start; server bots fill the
 remaining seats so every match retains the existing four-seat, 13-card rules.
 
-Reconnect-token persistence and recovery after a page refresh remain the next
-networking boundary.
+The browser persists a room-scoped session, automatically recovers the same
+seat and private hand after refresh, and saves the rotated credential before
+opening the replacement WebSocket. Unexpected disconnects pause at the human
+seat. Voluntary lobby departures free their seat; voluntary mid-match
+departures become bots so the table can continue.
+
+Rooms remain in process memory. Fully disconnected rooms expire after 30
+minutes, while completed rooms expire after 15 minutes. Durable SQLite
+snapshots and Docker packaging are the next deployment boundary.
 
 Install dependencies and run it:
 

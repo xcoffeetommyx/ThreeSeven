@@ -775,6 +775,10 @@
     }
 
     .seat.passed:not(.finished) { opacity: .55; }
+    .seat.disconnected:not(.finished) {
+      border-style: dashed;
+      opacity: .62;
+    }
 
     .seat-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
@@ -1311,6 +1315,7 @@
     const MP_CLIENT_KEY = 'thirteen.multiplayer.client.v1';
     const MP_NAME_KEY = 'thirteen.multiplayer.name.v1';
     const MP_BACKEND_KEY = 'thirteen.multiplayer.backend.v1';
+    const MP_SESSION_KEY = 'thirteen.multiplayer.session.v1';
     const DEFAULT_MULTIPLAYER_SERVER_URL =
       location.protocol === 'http:' || location.protocol === 'https:' ? location.origin : '';
 
@@ -1325,6 +1330,7 @@
     let botTimer = null;
     let actionLock = false;
     let sortMode = 'rank';
+    let roomRecoveryVersion = 0;
     let hotseatConfig = { humanCount: 4, playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'] };
     let multiplayerServerUrl = cleanServerUrl(localStorage.getItem(MP_BACKEND_KEY) || DEFAULT_MULTIPLAYER_SERVER_URL);
     let multiplayer = createMultiplayerState();
@@ -1376,6 +1382,41 @@
       };
     }
 
+    function readPersistedRoomSession() {
+      try {
+        const session = JSON.parse(localStorage.getItem(MP_SESSION_KEY));
+        if (!session || typeof session !== 'object') return null;
+        if (!/^https?:\/\//.test(cleanServerUrl(session.serverUrl))) return null;
+        if (!normalizeRoomCode(session.roomCode) || !session.token || !session.clientId) return null;
+        return {
+          serverUrl: cleanServerUrl(session.serverUrl),
+          roomCode: normalizeRoomCode(session.roomCode),
+          clientId: String(session.clientId),
+          token: String(session.token),
+          playerName: cleanPlayerName(session.playerName, 'Player 1'),
+          isHost: Boolean(session.isHost)
+        };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function persistRoomSession() {
+      if (!multiplayer.roomCode || !multiplayer.token || !multiplayerServerUrl) return;
+      localStorage.setItem(MP_SESSION_KEY, JSON.stringify({
+        serverUrl: multiplayerServerUrl,
+        roomCode: multiplayer.roomCode,
+        clientId: multiplayer.clientId,
+        token: multiplayer.token,
+        playerName: multiplayer.playerName,
+        isHost: multiplayer.isHost
+      }));
+    }
+
+    function clearPersistedRoomSession() {
+      localStorage.removeItem(MP_SESSION_KEY);
+    }
+
     function cleanServerUrl(value) {
       return String(value || '').trim().replace(/\/+$/, '');
     }
@@ -1385,7 +1426,10 @@
     }
 
     function saveMultiplayerServerUrl(value) {
-      multiplayerServerUrl = cleanServerUrl(value);
+      const nextUrl = cleanServerUrl(value);
+      const persisted = readPersistedRoomSession();
+      if (persisted && persisted.serverUrl !== nextUrl) clearPersistedRoomSession();
+      multiplayerServerUrl = nextUrl;
       localStorage.setItem(MP_BACKEND_KEY, multiplayerServerUrl);
       if (multiplayer) {
         multiplayer.serverUrl = multiplayerServerUrl;
@@ -1434,6 +1478,8 @@
 
     async function createRoomShell() {
       saveMultiplayerName();
+      roomRecoveryVersion += 1;
+      clearPersistedRoomSession();
       networkGame = null;
       if (!multiplayerBackendConfigured()) return createRoomOfflineShell();
 
@@ -1483,6 +1529,8 @@
 
     async function joinRoomShell() {
       saveMultiplayerName();
+      roomRecoveryVersion += 1;
+      clearPersistedRoomSession();
       networkGame = null;
       const code = normalizeRoomCode(multiplayer.joinCode);
       if (!code || code.length < 4) {
@@ -1543,7 +1591,11 @@
       });
       let data = null;
       try { data = await response.json(); } catch (_) {}
-      if (!response.ok || (data && data.ok === false)) throw new Error((data && data.error) || `Server error ${response.status}`);
+      if (!response.ok || (data && data.ok === false)) {
+        const error = new Error((data && data.error) || `Server error ${response.status}`);
+        error.code = data && data.code ? data.code : `HTTP_${response.status}`;
+        throw error;
+      }
       return data || {};
     }
 
@@ -1556,8 +1608,67 @@
       multiplayer.seat = payload.seat || null;
       multiplayer.connection = 'connecting';
       multiplayer.log.unshift(hostMode ? 'Room created. Opening live connection…' : 'Room found. Opening live connection…');
+      persistRoomSession();
       connectRoomSocket(payload.wsUrl);
       render();
+    }
+
+    async function resumePersistedRoomSession() {
+      const session = readPersistedRoomSession();
+      if (!session) return;
+      if (session.clientId !== multiplayer.clientId) {
+        clearPersistedRoomSession();
+        return;
+      }
+      const recoveryVersion = ++roomRecoveryVersion;
+
+      multiplayerServerUrl = session.serverUrl;
+      multiplayer.serverUrl = session.serverUrl;
+      multiplayer.playerName = session.playerName;
+      multiplayer.roomCode = session.roomCode;
+      multiplayer.joinCode = session.roomCode;
+      multiplayer.token = session.token;
+      multiplayer.isHost = session.isHost;
+      multiplayer.mode = session.isHost ? 'host' : 'guest';
+      multiplayer.connection = 'connecting';
+      multiplayer.log = [`Recovering room ${session.roomCode}…`];
+      screen = 'roomLobby';
+      render();
+
+      try {
+        const payload = await multiplayerRequest(
+          `/api/rooms/${encodeURIComponent(session.roomCode)}/reconnect`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              clientId: session.clientId,
+              token: session.token
+            })
+          }
+        );
+        if (recoveryVersion !== roomRecoveryVersion) return;
+        attachRoomSession(payload, payload.isHost);
+      } catch (error) {
+        if (recoveryVersion !== roomRecoveryVersion) return;
+        closeMultiplayerSocket();
+        networkGame = null;
+        const sessionIsGone = ['ROOM_NOT_FOUND', 'INVALID_SESSION'].includes(error.code);
+        if (sessionIsGone) {
+          clearPersistedRoomSession();
+          multiplayer = createMultiplayerState();
+          screen = 'friendsMenu';
+        } else {
+          multiplayer.connection = 'disconnected';
+          screen = 'roomLobby';
+        }
+        multiplayer.log = [
+          sessionIsGone
+            ? (error.message || 'The previous room is no longer available.')
+            : 'Could not reach the room. Refresh to try restoring this seat again.'
+        ];
+        render();
+        showToast(multiplayer.log[0]);
+      }
     }
 
     function connectRoomSocket(wsUrl) {
@@ -1611,6 +1722,19 @@
       return true;
     }
 
+    function leaveMultiplayerRoom() {
+      roomRecoveryVersion += 1;
+      if (multiplayer.socket && multiplayer.socket.readyState === WebSocket.OPEN) {
+        try { multiplayer.socket.send(JSON.stringify({ type: 'leave_room' })); } catch (_) {}
+      }
+      clearPersistedRoomSession();
+      closeMultiplayerSocket();
+      networkGame = null;
+      multiplayer = createMultiplayerState();
+      screen = 'friendsMenu';
+      render();
+    }
+
     function handleMultiplayerMessage(message) {
       if (!message || !message.type) return;
       if (message.type === 'welcome') {
@@ -1618,6 +1742,7 @@
         multiplayer.roomCode = message.roomCode || multiplayer.roomCode;
         multiplayer.seat = message.seat || multiplayer.seat;
         multiplayer.isHost = !!message.isHost;
+        persistRoomSession();
         multiplayer.log.unshift(message.isHost ? 'You are hosting this room.' : 'You joined the room.');
       }
       if (message.type === 'lobby') syncLobbyFromServer(message);
@@ -2314,7 +2439,7 @@
       return `
         <main class="screen menu-screen">
           <section class="brand-block" style="padding-top: 10px;">
-            <button class="icon-btn" data-action="friendsMenu" aria-label="Back">‹</button>
+            <button class="icon-btn" data-action="leaveLobby" aria-label="Leave lobby">‹</button>
             <div class="eyebrow" style="margin-top:18px;">${multiplayer.isHost ? 'Host lobby' : 'Guest lobby'}</div>
             <h1 class="screen-title">Room Lobby</h1>
             <p class="menu-copy">Share the room code with up to three friends, then everyone marks ready. Bots fill any open seats when the host starts.</p>
@@ -2393,6 +2518,9 @@
       const cards = selectedNetworkCards();
       if (!isNetworkMyTurn()) {
         const active = (state.players || []).find(p => p.seat === state.activeSeat);
+        if (active && active.type !== 'bot' && active.connected === false) {
+          return { ok: false, reason: `Waiting for ${active.name} to reconnect` };
+        }
         return { ok: false, reason: active ? `Waiting for ${active.name}` : 'Waiting for turn' };
       }
       if (!cards.length) return { ok: false, reason: currentCombo ? `Beat ${comboDescription(currentCombo)}` : 'Select a lead play' };
@@ -2410,6 +2538,7 @@
       const me = players.find(p => p.seat === multiplayer.seat) || null;
       const active = state && state.activeSeat ? (players.find(p => p.seat === state.activeSeat) || null) : null;
       const activeName = active ? active.name : 'Waiting';
+      const activeDisconnected = !!(active && active.type !== 'bot' && active.connected === false);
       const pile = state && state.currentLead ? state.currentLead : null;
       const evalResult = evaluateNetworkSelection();
       const myTurn = isNetworkMyTurn();
@@ -2422,9 +2551,15 @@
         ? 'Round complete'
         : myTurn
           ? 'Your turn'
-          : active ? `${active.name} is choosing` : 'Waiting';
+          : activeDisconnected
+            ? `${active.name} disconnected`
+            : active ? `${active.name} is choosing` : 'Waiting';
       const statusLine = state && state.lastMoveText ? state.lastMoveText : 'Match started';
-      const centerSub = pile ? `${pile.playerName || 'Last player'} controls the pile` : (state && state.openingRequired ? 'Opening lead must include 3♠.' : 'Lead with any legal combo.');
+      const centerSub = activeDisconnected
+        ? `Match paused while ${active.name} reconnects.`
+        : pile
+          ? `${pile.playerName || 'Last player'} controls the pile`
+          : (state && state.openingRequired ? 'Opening lead must include 3♠.' : 'Lead with any legal combo.');
       return `
         <main class="screen game-screen">
           <header class="top-bar">
@@ -2439,7 +2574,7 @@
 
           <section class="table-zone">
             <div class="round-status">
-              <div class="status-copy"><strong>${roundOver ? 'Round complete' : `${escapeHtml(activeName)}'s turn`}</strong><span>${escapeHtml(centerSub)}</span></div>
+              <div class="status-copy"><strong>${roundOver ? 'Round complete' : activeDisconnected ? `${escapeHtml(activeName)} disconnected` : `${escapeHtml(activeName)}'s turn`}</strong><span>${escapeHtml(centerSub)}</span></div>
               <div class="combo-chip">${pile ? escapeHtml(pile.label) : 'Open Lead'}</div>
             </div>
             <div class="pile-wrap">
@@ -2484,7 +2619,12 @@
       if (active) classes.push('active');
       if (p.passed) classes.push('passed');
       if (p.finished) classes.push('finished');
-      const status = p.finished ? ordinal(p.place) : p.passed ? 'Passed' : `${p.cardCount} cards`;
+      if (p.type !== 'bot' && p.connected === false) classes.push('disconnected');
+      const status = p.finished
+        ? ordinal(p.place)
+        : p.type !== 'bot' && p.connected === false
+          ? 'Disconnected'
+          : p.passed ? 'Passed' : `${p.cardCount} cards`;
       const miniCount = Math.min(p.cardCount || 0, 7);
       return `
         <div class="${classes.join(' ')}">
@@ -2781,7 +2921,7 @@
       if (action === 'copyRoomCode') return copyRoomCode();
       if (action === 'shareRoomCode') return shareRoomCode();
       if (action === 'startNetworkMatch') return startNetworkMatch();
-      if (action === 'leaveLobby') { closeMultiplayerSocket(); networkGame = null; multiplayer = createMultiplayerState(); screen = 'friendsMenu'; render(); return; }
+      if (action === 'leaveLobby') return leaveMultiplayerRoom();
       if (action === 'setHumans') { const btn = event && event.target.closest('[data-count]'); if (btn) { hotseatConfig.humanCount = Number(btn.dataset.count); for (let i = 0; i < 4; i++) hotseatConfig.playerNames[i] = hotseatConfig.playerNames[i] || `Player ${i + 1}`; } render(); return; }
       if (action === 'revealHand') { if (game) { game.handOffRequired = false; selected.clear(); render(); } return; }
       if (action === 'rules') { screen = 'rules'; modal = null; render(); return; }
@@ -2930,6 +3070,7 @@
     }
 
     render();
+    resumePersistedRoomSession();
   })();
   </script>
 </body>

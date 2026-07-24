@@ -13,17 +13,27 @@ export class RoomError extends Error {
 }
 
 export class RoomStore {
-  constructor({ randomBytesFn = randomBytes } = {}) {
+  constructor({
+    randomBytesFn = randomBytes,
+    now = Date.now,
+    abandonedRoomTtlMs = 30 * 60 * 1000,
+    completedRoomTtlMs = 15 * 60 * 1000
+  } = {}) {
     this.rooms = new Map();
     this.randomBytes = randomBytesFn;
+    this.now = now;
+    this.abandonedRoomTtlMs = abandonedRoomTtlMs;
+    this.completedRoomTtlMs = completedRoomTtlMs;
   }
 
   create({ clientId, name }) {
     const roomCode = this.#uniqueRoomCode();
+    const createdAt = this.now();
     const room = {
       code: roomCode,
       phase: 'lobby',
-      createdAt: Date.now(),
+      createdAt,
+      lastActivityAt: createdAt,
       players: [],
       log: []
     };
@@ -51,12 +61,17 @@ export class RoomStore {
 
     const player = this.#addPlayer(room, { clientId, name, isHost: false });
     room.log.unshift(`${player.name} joined the room.`);
+    this.touch(room);
     return { room, player };
   }
 
   get(roomCode) {
     const normalized = normalizeRoomCode(roomCode);
-    const room = this.rooms.get(normalized);
+    let room = this.rooms.get(normalized);
+    if (room && this.#isExpired(room, this.now())) {
+      this.rooms.delete(normalized);
+      room = null;
+    }
     if (!room) throw new RoomError('Room not found.', 'ROOM_NOT_FOUND', 404);
     return room;
   }
@@ -72,12 +87,67 @@ export class RoomStore {
     return { room, player };
   }
 
+  reconnect(roomCode, { clientId, token }) {
+    const room = this.get(roomCode);
+    const player = room.players.find(candidate =>
+      candidate.clientId === clientId &&
+      (safeEqual(candidate.token, token) || safeEqual(candidate.recoveryToken, token))
+    );
+    if (!player) {
+      throw new RoomError('Invalid room session.', 'INVALID_SESSION', 401);
+    }
+    if (safeEqual(player.token, token)) player.recoveryToken = player.token;
+    player.token = this.#newToken();
+    this.touch(room);
+    return { room, player };
+  }
+
+  confirmSession(player, token) {
+    if (safeEqual(player.token, token)) player.recoveryToken = null;
+  }
+
+  removePlayer(room, player) {
+    const index = room.players.indexOf(player);
+    if (index === -1) return false;
+    room.players.splice(index, 1);
+    if (player.isHost && room.players.length) {
+      room.players.sort((a, b) => a.seat - b.seat);
+      room.players[0].isHost = true;
+      room.log.unshift(`${room.players[0].name} is now the host.`);
+    }
+    room.log.unshift(`${player.name} left the room.`);
+    this.touch(room);
+    return true;
+  }
+
   setReady(room, player, ready) {
     if (room.phase !== 'lobby') {
       throw new RoomError('Readiness is locked after the match starts.', 'MATCH_STARTED', 409);
     }
     player.ready = Boolean(ready);
     room.log.unshift(`${player.name} is ${player.ready ? 'ready' : 'not ready'}.`);
+    this.touch(room);
+  }
+
+  setConnected(room, player, connected) {
+    player.connected = Boolean(connected);
+    player.disconnectedAt = player.connected ? null : this.now();
+    this.touch(room);
+  }
+
+  touch(room) {
+    room.lastActivityAt = this.now();
+  }
+
+  sweepExpired() {
+    const now = this.now();
+    const expired = [];
+    for (const [code, room] of this.rooms) {
+      if (!this.#isExpired(room, now)) continue;
+      this.rooms.delete(code);
+      expired.push(code);
+    }
+    return expired;
   }
 
   publicLobby(room, viewer) {
@@ -102,14 +172,19 @@ export class RoomStore {
   }
 
   #addPlayer(room, { clientId, name, isHost }) {
+    const occupiedSeats = new Set(room.players.map(player => player.seat));
+    const seat = [1, 2, 3, 4].find(candidate => !occupiedSeats.has(candidate));
+    if (!seat) throw new RoomError('This room is full.', 'ROOM_FULL', 409);
     const player = {
-      seat: room.players.length + 1,
+      seat,
       clientId,
       name: cleanPlayerName(name),
       isHost,
       ready: false,
       connected: false,
-      token: this.randomBytes(32).toString('base64url'),
+      disconnectedAt: null,
+      token: this.#newToken(),
+      recoveryToken: null,
       socket: null
     };
     room.players.push(player);
@@ -124,6 +199,18 @@ export class RoomStore {
       if (!this.rooms.has(code)) return code;
     }
     throw new RoomError('Could not allocate a room code.', 'ROOM_CODE_EXHAUSTED', 503);
+  }
+
+  #newToken() {
+    return this.randomBytes(32).toString('base64url');
+  }
+
+  #isExpired(room, now) {
+    if (room.players.some(player => player.connected)) return false;
+    const ttl = room.phase === 'complete'
+      ? this.completedRoomTtlMs
+      : this.abandonedRoomTtlMs;
+    return now - room.lastActivityAt >= ttl;
   }
 }
 
@@ -146,6 +233,7 @@ export function normalizeRoomCode(value) {
 }
 
 function safeEqual(expected, supplied) {
+  if (!expected || !supplied) return false;
   const left = Buffer.from(String(expected || ''));
   const right = Buffer.from(String(supplied || ''));
   return left.length === right.length && timingSafeEqual(left, right);

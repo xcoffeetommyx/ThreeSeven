@@ -71,6 +71,24 @@ Claims the next open seat while the room is in its lobby phase.
 Request and response use the same shapes as room creation, with `isHost` set to
 `false`.
 
+### `POST /api/rooms/:code/reconnect`
+
+Recovers an existing seat using its browser client identifier and private
+room-scoped token:
+
+```json
+{
+  "clientId": "browser-generated-stable-id",
+  "token": "previous-private-token"
+}
+```
+
+The response has the normal room-session shape and includes a rotated token.
+The previous token may retry this HTTP exchange until the rotated token
+successfully opens a WebSocket. The successful WebSocket confirms the rotation
+and invalidates the previous token. This retry window prevents a lost HTTP
+response from permanently orphaning the seat.
+
 Expected failures use an HTTP status and:
 
 ```json
@@ -242,15 +260,33 @@ or unknown identifiers.
 The server rejects a pass when the sender is not active or controls an open
 pile.
 
-## Reconnection patch
+#### `leave_room`
 
-The initial lobby scaffold authenticates using the existing browser's
-`clientId` and returned token. Before match play is enabled, the browser will:
+```json
+{
+  "type": "leave_room"
+}
+```
 
-1. Store a room-scoped reconnect token locally.
-2. Offer that token during a dedicated reconnect request.
-3. Rotate the token after successful recovery.
-4. Replace an older socket for the same seat.
+This is an intentional departure, unlike a dropped connection. In a lobby the
+seat is released and the lowest remaining seat becomes host when necessary.
+During a match the departing human seat becomes a server bot.
+
+## Reconnection and lifecycle
+
+The browser stores the server origin, room code, client identifier, display
+name, host flag, and private token in local storage. On refresh it calls the
+reconnect endpoint, saves the rotated token, and opens a replacement WebSocket.
+Only one socket remains active for a seat.
+
+An unexpected disconnect preserves the human seat and authoritative hand. If
+that seat is active, the match pauses until it reconnects. No other client
+receives the disconnected hand.
+
+Rooms with at least one connected human do not expire. Fully disconnected
+lobby or active rooms expire after the configured abandonment period, which
+defaults to 30 minutes. Completed rooms default to a 15-minute retention
+period.
 
 The raw browser-generated `clientId` is an index and must never be treated as a
 secret.

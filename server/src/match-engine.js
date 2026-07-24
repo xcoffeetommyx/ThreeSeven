@@ -43,8 +43,8 @@ export class MatchEngine {
       }));
 
     const usedBotNames = new Set(players.map(player => player.name));
-    while (players.length < TABLE_SIZE) {
-      const seat = players.length + 1;
+    for (let seat = 1; seat <= TABLE_SIZE; seat += 1) {
+      if (players.some(player => player.seat === seat)) continue;
       const profile = BOT_PROFILES.find(bot => !usedBotNames.has(bot.name)) ||
         BOT_PROFILES[(seat - 1) % BOT_PROFILES.length];
       usedBotNames.add(profile.name);
@@ -56,6 +56,7 @@ export class MatchEngine {
         style: profile.style
       }));
     }
+    players.sort((a, b) => a.seat - b.seat);
 
     const deck = this.shuffleDeck(makeDeck());
     validateDeck(deck);
@@ -169,6 +170,16 @@ export class MatchEngine {
       turns += 1;
     }
     return match;
+  }
+
+  replaceWithBot(match, seat) {
+    const player = getPlayer(match, seat);
+    if (!player || player.type !== 'human') return false;
+    player.type = 'bot';
+    player.style = 'steady';
+    player.name = `${player.name} · Bot`;
+    match.log.unshift(`${player.name} took over the disconnected seat.`);
+    return true;
   }
 
   viewFor(match, seat, connections = new Map()) {

@@ -79,6 +79,21 @@ test('runs consecutive bot turns until control returns to a human', () => {
   assert.ok(match.log.some(entry => entry.startsWith('Linh:') || entry.startsWith('Bao:')));
 });
 
+test('voluntary mid-match departure converts the human seat to a bot', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([
+    human(1, 'Host'),
+    human(2, 'Leaving Player')
+  ]);
+
+  assert.equal(engine.replaceWithBot(match, 2), true);
+  const replacement = match.players.find(player => player.seat === 2);
+  assert.equal(replacement.type, 'bot');
+  assert.equal(replacement.style, 'steady');
+  assert.match(replacement.name, /Leaving Player · Bot/);
+  assert.equal(replacement.hand.length, 13);
+});
+
 test('can complete a deterministic authoritative round and assign every placement', () => {
   const engine = new MatchEngine({ shuffleDeck: identityShuffle });
   const match = engine.createMatch([
