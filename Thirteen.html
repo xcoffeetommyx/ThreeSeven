@@ -2819,13 +2819,13 @@
                 <div class="menu-tag muted">Code</div>
               </button>
               <div class="setup-card">
-                <h3>Connection link${linked ? ' · ready' : ''}</h3>
+                <h3 data-backend-status>Connection link${linked ? ' · ready' : ''}</h3>
                 <p>Optional. Paste a server link for live rooms. Solo and Hot Seat need no setup.</p>
                 <input class="room-input plain" data-backend-url inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" value="${escapeHtml(multiplayerServerUrl)}" placeholder="Paste server link (optional)" />
               </div>
             </div>
           </section>
-          <footer class="menu-footer"><span>${linked ? 'Live rooms ready' : 'Add a link for live rooms'}</span><button class="link-button" data-action="menu">Main menu</button></footer>
+          <footer class="menu-footer"><span data-backend-footer>${linked ? 'Live rooms ready' : 'Add a link for live rooms'}</span><button class="link-button" data-action="menu">Main menu</button></footer>
         </main>`;
     }
 
@@ -3401,6 +3401,31 @@
       </section></div>`;
     }
 
+    // Keeps the Join Lobby button in step with the room-code field as it is
+    // typed. The button gates on code length, but that was only evaluated
+    // when the screen rendered -- and typing must not trigger a re-render,
+    // which would destroy the input and drop focus mid-keystroke. So the
+    // button is updated in place instead. Threshold matches the same
+    // >= 4 check joinRoomShell() enforces.
+    function syncJoinRoomControls() {
+      const button = app.querySelector('[data-action="joinRoomShell"]');
+      if (!button) return;
+      const code = normalizeRoomCode(multiplayer.joinCode);
+      const ready = code.length >= 4;
+      button.disabled = !ready;
+      const hint = button.querySelector('.menu-text span');
+      if (hint) hint.textContent = ready ? `Connect to ${code}` : 'Enter a room code first';
+    }
+
+    // The only things on screen that reflect whether a server link is set.
+    function syncBackendLinkStatus() {
+      const linked = multiplayerBackendConfigured();
+      const heading = app.querySelector('[data-backend-status]');
+      if (heading) heading.textContent = `Connection link${linked ? ' · ready' : ''}`;
+      const footer = app.querySelector('[data-backend-footer]');
+      if (footer) footer.textContent = linked ? 'Live rooms ready' : 'Add a link for live rooms';
+    }
+
     function bindEvents() {
       app.querySelectorAll('[data-action]').forEach(btn => {
         btn.onclick = (event) => handleAction(btn.dataset.action, event);
@@ -3426,19 +3451,29 @@
           render();
         };
       });
+      // None of these blur handlers may call render(). render() rebuilds the
+      // screen from innerHTML, and on touch the blur fires as part of the
+      // same tap that is pressing a button -- so the button gets destroyed
+      // before its click can land and the first tap silently does nothing.
+      // Each one updates just the elements that actually depend on it.
       app.querySelectorAll('[data-mp-name]').forEach(input => {
         input.oninput = () => { multiplayer.playerName = input.value; };
-        input.onblur = () => { saveMultiplayerName(); input.value = multiplayer.playerName; render(); };
+        input.onblur = () => { saveMultiplayerName(); input.value = multiplayer.playerName; };
       });
       app.querySelectorAll('[data-join-code]').forEach(input => {
         input.oninput = () => {
           multiplayer.joinCode = normalizeRoomCode(input.value);
           input.value = multiplayer.joinCode;
+          syncJoinRoomControls();
         };
       });
       app.querySelectorAll('[data-backend-url]').forEach(input => {
         input.oninput = () => { multiplayer.serverUrl = input.value; };
-        input.onblur = () => { saveMultiplayerServerUrl(input.value); input.value = multiplayerServerUrl; render(); };
+        input.onblur = () => {
+          saveMultiplayerServerUrl(input.value);
+          input.value = multiplayerServerUrl;
+          syncBackendLinkStatus();
+        };
       });
     }
 
