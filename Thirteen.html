@@ -1115,19 +1115,15 @@
        where the whole card is genuinely visible; everywhere else the sliver
        carries just the corner index, which is what you actually read in a
        held fan. */
-    .hand-row.fanned .card:not(:last-child) .card-face {
+    /* The mirrored bottom-right index only exists so a card still reads when
+       it is turned upside down. In a fan it is pure noise: it sits in the
+       band the next card covers, and any overlap tight enough to clip it
+       leaves a stray half-glyph next to the neighbor's upright index -- the
+       "numbers on top of each other" effect. Dropping it on covered cards is
+       what lets the fan overlap at all while every card keeps its full face
+       art, which applyHandFan() then guarantees is never sliced. */
+    .hand-row.fanned .card:not(:last-child) .corner.br {
       opacity: 0;
-    }
-
-    /* Hover is the one state that does raise a card clear of its neighbors,
-       so on a mouse the full card is genuinely exposed and gets its art
-       back. Selection deliberately isn't included: a selected card stays in
-       normal stacking order (see below), so its art would be sliced by the
-       neighbor -- the lift and gold ring carry that state instead. */
-    @media (hover: hover) and (pointer: fine) {
-      .hand-row.fanned .card:not(:last-child):hover .card-face {
-        opacity: 1;
-      }
     }
 
     /* ============ THE CARD ============ */
@@ -2669,37 +2665,24 @@
     }
 
     // Fallback if the corner index can't be measured for some reason.
-    const HAND_FAN_FALLBACK_VISIBLE_RATIO = 0.66;
+    // Fraction of each card left uncovered by its right neighbor. The center
+    // art field spans 22%-78% of a card, so anything at or above 0.80 leaves
+    // every card's pips or figure completely intact -- overlapping only the
+    // blank right margin and the mirrored index that .fanned hides. Cutting
+    // through the art field is what made the hand look like a pile of
+    // half-numbers, so this is the one number that must not be lowered.
+    const HAND_FAN_VISIBLE_RATIO = 0.80;
 
-    // In a fanned hand the exposed sliver of each covered card only has to
-    // carry that card's corner index -- its center art is suppressed by the
-    // .fanned rules in CSS, precisely because a sliver cut partway through
-    // the pip field is what made the row read as a smear. So the floor is
-    // "the widest corner index, plus a little air", measured live so it
-    // tracks card size and font metrics rather than a guessed constant.
-    function handFanMinStep(cards, cardWidth) {
-      let widestCornerReach = 0;
-      for (const card of cards) {
-        const corner = card.querySelector('.corner.tl');
-        if (!corner) continue;
-        const reach = corner.getBoundingClientRect().right - card.getBoundingClientRect().left;
-        if (reach > widestCornerReach) widestCornerReach = reach;
-      }
-      if (!widestCornerReach) return cardWidth * HAND_FAN_FALLBACK_VISIBLE_RATIO;
-      // Just a thin gutter of blank stock past the index is enough now that
-      // the covered card's art is hidden -- the neighbor's border and cast
-      // shadow do the rest of the separating. Keeping this small is what
-      // lets a full 13-card hand (including a wide "10") still fit on a
-      // phone instead of needing a swipe.
-      const air = Math.max(4, cardWidth * 0.08);
-      return Math.min(widestCornerReach + air, cardWidth);
-    }
+    // Cards are shrunk to fit rather than overlapped further, but only to a
+    // point -- past this they stop being readable and tappable, and a short
+    // horizontal scroll is the better trade.
+    const HAND_FAN_MIN_CARD_WIDTH = 40;
 
-    // Overlaps hand cards to claw back horizontal space, but never past the
-    // point where a card's rank and suit stop being readable. Small hands
-    // keep their normal spacing; a hand too wide to fit even at the floor
-    // stays scrollable (its scroll position is preserved across re-renders
-    // by render()).
+    // Fits the hand by narrowing the cards and overlapping them only across
+    // their blank outer margin, so no card is ever sliced through its art.
+    // Small hands are left completely alone; a hand that still will not fit
+    // once cards hit their minimum size stays scrollable (its scroll
+    // position is preserved across re-renders by render()).
     function applyHandFan() {
       const handScroll = app.querySelector('.hand-scroll');
       const handRow = handScroll ? handScroll.querySelector('.hand-row') : null;
@@ -2707,18 +2690,21 @@
       const cards = [...handRow.children];
       // Cleared up front so every early return below leaves a hand that is
       // laid out and styled as un-fanned, rather than keeping stale state.
+      // Also means the measurements below always start from the natural
+      // layout: without the reset this could only ever tighten, and a resize
+      // to a wider viewport would keep the previous, tighter fan.
       handRow.classList.remove('fanned');
+      handRow.style.removeProperty('--card-w');
+      handRow.style.removeProperty('--card-h');
+      for (const card of cards) card.style.marginLeft = '';
       if (cards.length < 2) return;
 
-      // Clear any overlap from a previous run before measuring, so the
-      // natural width is always the baseline. Without this the function
-      // could only ever tighten: after a resize to a wider viewport the
-      // already-narrowed row still "fits", the early return below trips,
-      // and the stale (tighter) overlap sticks.
-      for (const card of cards) card.style.marginLeft = '';
-
-      const cardWidth = cards[0].getBoundingClientRect().width;
-      if (!cardWidth) return;
+      // offsetWidth, not getBoundingClientRect(): the latter reports the
+      // transformed box, so measuring while the deal animation is still
+      // running (cards rotated and scaled) reads an inflated card width and
+      // sizes the whole fan wrong until some later render happens to fix it.
+      const naturalWidth = cards[0].offsetWidth;
+      if (!naturalWidth) return;
       // clientWidth includes the strip's horizontal padding, so using it
       // directly overstates the room available to the cards and leaves the
       // row overflowing by exactly that padding.
@@ -2728,9 +2714,29 @@
         - parseFloat(scrollStyle.paddingRight || 0);
       if (handRow.scrollWidth <= availableWidth) return;
 
-      const step = Math.max(handFanMinStep(cards, cardWidth), (availableWidth - cardWidth) / (cards.length - 1));
-      if (step >= cardWidth) return;
-      const overlapMargin = `${(step - cardWidth).toFixed(2)}px`;
+      // Width at which the whole hand spans the available room once each card
+      // but the last is overlapped down to HAND_FAN_VISIBLE_RATIO. Worked in
+      // whole pixels, reserving a pixel per card: the browser rounds each
+      // card's position independently, and with fractional widths that drift
+      // accumulates across thirteen cards into a spurious overflow.
+      const spanFactor = 1 + HAND_FAN_VISIBLE_RATIO * (cards.length - 1);
+      const widthToFit = Math.floor((availableWidth - cards.length) / spanFactor);
+      const cardWidth = Math.max(HAND_FAN_MIN_CARD_WIDTH, Math.min(naturalWidth, widthToFit));
+      // --card-h has to be set alongside --card-w. It is declared on :root as
+      // calc(var(--card-w) * 1.42), and a custom property resolves its own
+      // var() references on the element that declares it -- so :root's value
+      // is already a fixed length by the time it inherits down here, and
+      // overriding --card-w alone leaves the cards at the old height, i.e.
+      // the wrong aspect ratio.
+      if (cardWidth < naturalWidth) {
+        handRow.style.setProperty('--card-w', `${cardWidth}px`);
+        handRow.style.setProperty('--card-h', `${Math.round(cardWidth * 1.42)}px`);
+      }
+
+      // Rounded up, so the exposed sliver can never land just short of the
+      // art field's right edge and clip it.
+      const step = Math.ceil(HAND_FAN_VISIBLE_RATIO * cardWidth);
+      const overlapMargin = `${step - cardWidth}px`;
       for (let i = 1; i < cards.length; i += 1) {
         cards[i].style.marginLeft = overlapMargin;
       }
