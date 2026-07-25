@@ -88,11 +88,18 @@
       font-family: var(--font-ui);
       overflow-x: hidden;
       touch-action: manipulation;
-      overscroll-behavior-y: none;
     }
 
     body {
       min-height: 100svh;
+      /* `contain` stops a scroll at the top edge from chaining into the
+         browser's pull-to-refresh, but -- unlike `none` -- explicitly
+         preserves normal single-finger scrolling within the page. Kept on
+         body only; setting it on `html` too (which is already a scroll
+         container here via overflow-x) is what broke one-finger scroll.
+         Installed PWAs run standalone and have no pull-to-refresh at all,
+         so this only ever mattered for browser-tab players. */
+      overscroll-behavior-y: contain;
       background:
         radial-gradient(120% 80% at 50% -8%, rgba(26, 106, 80, 0.20), transparent 55%),
         radial-gradient(140% 120% at 50% 120%, rgba(0, 0, 0, 0.55), transparent 60%),
@@ -2631,12 +2638,20 @@
       syncWakeLock();
     }
 
-    const HAND_FAN_MIN_STEP = 24;
+    // Smallest fraction of a card that must stay uncovered by its right
+    // neighbor. Below roughly this much, the exposed sliver stops reading
+    // as a distinct card: the corner index starts colliding with the
+    // neighbor's edge and the partially-visible center pip field turns the
+    // hand into a striped mush. Measured against the real layout -- the
+    // widest corner index (a "10") occupies ~19px of a ~51px mobile card,
+    // so 0.66 keeps it fully clear with deliberate breathing room.
+    const HAND_FAN_MIN_VISIBLE_RATIO = 0.66;
 
-    // Overlaps hand cards only as much as needed so the whole hand fits
-    // without horizontal scrolling. Small hands keep their normal
-    // spacing; a full 13-card hand fans down to a tappable, readable
-    // overlap instead of spilling off screen.
+    // Overlaps hand cards to claw back horizontal space, but only down to
+    // the legibility floor above -- never far enough to make the hand
+    // unreadable. Small hands keep their normal spacing; a hand too wide
+    // to fit even at the floor stays scrollable (its scroll position is
+    // preserved across re-renders by render()).
     function applyHandFan() {
       const handScroll = app.querySelector('.hand-scroll');
       const handRow = handScroll ? handScroll.querySelector('.hand-row') : null;
@@ -2644,12 +2659,21 @@
       const cards = [...handRow.children];
       if (cards.length < 2) return;
 
+      // Clear any overlap from a previous run before measuring, so the
+      // natural width is always the baseline. Without this the function
+      // could only ever tighten: after a resize to a wider viewport the
+      // already-narrowed row still "fits", the early return below trips,
+      // and the stale (tighter) overlap sticks.
+      for (const card of cards) card.style.marginLeft = '';
+
       const cardWidth = cards[0].getBoundingClientRect().width;
       if (!cardWidth) return;
       const availableWidth = handScroll.clientWidth;
       if (handRow.scrollWidth <= availableWidth) return;
 
-      const step = Math.max(HAND_FAN_MIN_STEP, (availableWidth - cardWidth) / (cards.length - 1));
+      const minStep = cardWidth * HAND_FAN_MIN_VISIBLE_RATIO;
+      const step = Math.max(minStep, (availableWidth - cardWidth) / (cards.length - 1));
+      if (step >= cardWidth) return;
       const overlapMargin = `${(step - cardWidth).toFixed(2)}px`;
       for (let i = 1; i < cards.length; i += 1) {
         cards[i].style.marginLeft = overlapMargin;
@@ -3669,7 +3693,17 @@
       let resizeTimer = null;
       window.addEventListener('resize', () => {
         clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(applyHandFan, 120);
+        // A resize/rotation can fire before the viewport-driven card size
+        // (--card-w is a vw clamp) has been laid out, so a single pass can
+        // read a stale card width and bake in a wrong overlap. applyHandFan
+        // resets before measuring and is therefore idempotent, so a cheap
+        // second pass shortly after reliably settles it. Deliberately not
+        // requestAnimationFrame: rAF is paused while the page is hidden,
+        // which would leave the fan stale on a background rotation.
+        resizeTimer = setTimeout(() => {
+          applyHandFan();
+          setTimeout(applyHandFan, 80);
+        }, 140);
       });
     }
 
