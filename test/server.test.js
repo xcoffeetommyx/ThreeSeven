@@ -8,7 +8,7 @@ import rules from '../shared/rules.js';
 const { getLegalMoves } = rules;
 
 test('serves health, the game, and an authenticated lobby', async t => {
-  const server = createThirteenServer({ host: '127.0.0.1', port: 0 });
+  const server = createThirteenServer({ host: '127.0.0.1', port: 0, botTurnDelayMs: 0 });
   const address = await server.listen();
   const origin = `http://127.0.0.1:${address.port}`;
   t.after(() => server.close());
@@ -142,7 +142,8 @@ test('starts an authoritative private match and accepts validated plays', async 
   const server = createThirteenServer({
     host: '127.0.0.1',
     port: 0,
-    matchEngine
+    matchEngine,
+    botTurnDelayMs: 0
   });
   const address = await server.listen();
   const origin = `http://127.0.0.1:${address.port}`;
@@ -268,7 +269,7 @@ test('starts an authoritative private match and accepts validated plays', async 
 
 test('starts the next round on host request, carrying scores forward', async t => {
   const matchEngine = new MatchEngine({ shuffleDeck: deck => deck.slice() });
-  const server = createThirteenServer({ host: '127.0.0.1', port: 0, matchEngine });
+  const server = createThirteenServer({ host: '127.0.0.1', port: 0, matchEngine, botTurnDelayMs: 0 });
   const address = await server.listen();
   const origin = `http://127.0.0.1:${address.port}`;
   t.after(() => server.close());
@@ -309,6 +310,8 @@ test('starts the next round on host request, carrying scores forward', async t =
   await waitFor(() => {
     if (room.match.roundOver) return true;
     const active = room.match.players.find(p => p.seat === room.match.activeSeat);
+    // Bots drive themselves now; only act for the two human seats.
+    if (!active || active.type !== 'human') return false;
     const socket = active.seat === 1 ? host.socket : guest.socket;
     const moves = getLegalMoves(
       active.hand,
@@ -320,6 +323,9 @@ test('starts the next round on host request, carrying scores forward', async t =
     return false;
   }, 8_000);
 
+  // The loop above watches server state; the closing broadcast still has to
+  // reach the socket, so wait on what the client actually received.
+  await waitFor(() => latest(host.messages, 'match_state')?.state.roundOver === true, 4_000);
   const finished = latest(host.messages, 'match_state').state;
   assert.equal(finished.roundOver, true);
   const scoresAfterRoundOne = new Map(finished.players.map(p => [p.seat, p.score]));
@@ -347,6 +353,66 @@ test('starts the next round on host request, carrying scores forward', async t =
   // The other player is dealt into the same new round.
   await waitFor(() => latest(guest.messages, 'match_state').state.roundOver === false);
   assert.equal(latest(guest.messages, 'match_state').hand.length, 13);
+});
+
+test('broadcasts each turn separately instead of collapsing bot turns into one', async t => {
+  const matchEngine = new MatchEngine({ shuffleDeck: deck => deck.slice() });
+  // A real, short pause: the point of the test is that turns arrive apart.
+  const server = createThirteenServer({ host: '127.0.0.1', port: 0, matchEngine, botTurnDelayMs: 60 });
+  const address = await server.listen();
+  const origin = `http://127.0.0.1:${address.port}`;
+  t.after(() => server.close());
+
+  const hostSession = await postJson(`${origin}/api/rooms`, { clientId: 'pace_host', name: 'Host' });
+  const guestSession = await postJson(
+    `${origin}/api/rooms/${hostSession.roomCode}/join`, { clientId: 'pace_guest', name: 'Guest' });
+
+  const host = await openSocket(origin, hostSession, 'pace_host');
+  const guest = await openSocket(origin, guestSession, 'pace_guest');
+  t.after(() => host.socket.close());
+  t.after(() => guest.socket.close());
+  await waitFor(() =>
+    host.messages.some(m => m.type === 'lobby') && guest.messages.some(m => m.type === 'lobby'));
+
+  host.socket.send(JSON.stringify({ type: 'set_ready', ready: true }));
+  guest.socket.send(JSON.stringify({ type: 'set_ready', ready: true }));
+  await waitFor(() =>
+    latest(host.messages, 'lobby')?.you.ready === true &&
+    latest(guest.messages, 'lobby')?.you.ready === true);
+  host.socket.send(JSON.stringify({ type: 'start_match' }));
+  await waitFor(() => host.messages.some(m => m.type === 'match_state'));
+
+  // Host opens, guest passes; the two bots then have to answer. Under the old
+  // behaviour that whole chain arrived as a single state.
+  host.socket.send(JSON.stringify({ type: 'play', cardIds: ['3S'] }));
+  await waitFor(() => latest(guest.messages, 'match_state')?.state.activeSeat === 2);
+
+  const before = guest.messages.filter(m => m.type === 'match_state').length;
+  guest.socket.send(JSON.stringify({ type: 'pass' }));
+
+  // Wait until both bots have acted.
+  await waitFor(() => {
+    const players = latest(guest.messages, 'match_state')?.state.players ?? [];
+    return players.filter(p => p.type === 'bot' && p.lastPlay).length === 2;
+  }, 4_000);
+
+  const states = guest.messages.filter(m => m.type === 'match_state').slice(before);
+  assert.ok(states.length >= 3,
+    `expected a state per turn, got ${states.length}`);
+
+  // The guest's own pass must be observable on its own, with no bot having
+  // answered it yet -- the specific thing that was invisible before.
+  const ownPassAlone = states.find(m => {
+    const seats = m.state.players;
+    const me = seats.find(p => p.seat === 2);
+    return me?.lastPlay?.kind === 'pass' && seats.every(p => p.type !== 'bot' || !p.lastPlay);
+  });
+  assert.ok(ownPassAlone, 'the passing player never saw their own turn before a bot answered');
+
+  // And each bot turn lands in its own state rather than all at once.
+  const botCounts = states.map(m => m.state.players.filter(p => p.type === 'bot' && p.lastPlay).length);
+  assert.ok(botCounts.includes(1), `expected a state with exactly one bot having acted, saw ${botCounts.join(',')}`);
+  assert.ok(botCounts.includes(2), 'expected a later state with both bots having acted');
 });
 
 async function postJson(url, body) {

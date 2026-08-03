@@ -170,21 +170,32 @@ export class MatchEngine {
     return match;
   }
 
+  // Plays exactly one bot turn if a bot is on turn, and reports whether it
+  // did. The server drives bots a turn at a time so each one is broadcast on
+  // its own; resolving a whole chain before broadcasting collapses several
+  // turns into a single state, and players only ever see the last of them.
+  runBotTurn(match) {
+    if (!match || match.roundOver) return false;
+    const player = getPlayer(match, match.activeSeat);
+    if (!player || player.type !== 'bot') return false;
+
+    const currentCombo = match.currentLead && match.currentLead.combo;
+    const legalMoves = getLegalMoves(player.hand, currentCombo, match.openingRequired);
+    const move = chooseBotMove(player, legalMoves, Boolean(currentCombo));
+    if (move) this.play(match, player.seat, move.cards.map(card => card.id));
+    else this.pass(match, player.seat);
+    return true;
+  }
+
+  // Resolves every consecutive bot turn at once. Still used where pacing is
+  // not wanted, and by the engine tests.
   runBots(match) {
     let turns = 0;
-    while (!match.roundOver) {
-      const player = getPlayer(match, match.activeSeat);
-      if (!player || player.type !== 'bot') break;
+    while (this.runBotTurn(match)) {
+      turns += 1;
       if (turns >= 256) {
         throw new RoomError('Bot turn limit exceeded.', 'BOT_TURN_LIMIT', 500);
       }
-
-      const currentCombo = match.currentLead && match.currentLead.combo;
-      const legalMoves = getLegalMoves(player.hand, currentCombo, match.openingRequired);
-      const move = chooseBotMove(player, legalMoves, Boolean(currentCombo));
-      if (move) this.play(match, player.seat, move.cards.map(card => card.id));
-      else this.pass(match, player.seat);
-      turns += 1;
     }
     return match;
   }

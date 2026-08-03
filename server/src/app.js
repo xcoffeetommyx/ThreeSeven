@@ -36,9 +36,55 @@ export function createThirteenServer({
   roomStore = new RoomStore(),
   matchEngine = new MatchEngine(),
   snapshotStore = null,
-  cleanupIntervalMs = 60 * 1000
+  cleanupIntervalMs = 60 * 1000,
+  // How long a bot pauses before taking its turn. Bots are driven one turn at
+  // a time with a broadcast each, so this is also how long the previous
+  // player's move stays on the table before the next one lands. Zero in tests,
+  // where the wait is only dead time.
+  botTurnDelayMs = 850
 } = {}) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES });
+  // Keyed by room code rather than held on the room, so a pending timer can
+  // never end up in a persisted room snapshot.
+  const botTimers = new Map();
+
+  function clearBotTimer(code) {
+    const timer = botTimers.get(code);
+    if (!timer) return;
+    clearTimeout(timer);
+    botTimers.delete(code);
+  }
+
+  // Takes the next bot turn -- one turn only -- then broadcasts and queues the
+  // one after it. Resolving a whole chain of bot turns before broadcasting
+  // collapses them into a single state update, so players saw only the last
+  // move of the chain and the ones before it appeared never to have happened.
+  function scheduleBotTurns(room) {
+    clearBotTimer(room.code);
+    if (!room.match || room.match.roundOver) return;
+    const active = room.match.players.find(entry => entry.seat === room.match.activeSeat);
+    if (!active || active.type !== 'bot') return;
+
+    const timer = setTimeout(() => {
+      botTimers.delete(room.code);
+      // The room may have been swept, left, or replaced by a new round while
+      // this was queued.
+      if (roomStore.rooms.get(room.code) !== room) return;
+      let played = false;
+      try {
+        played = matchEngine.runBotTurn(room.match);
+      } catch (_) {
+        return; // never spin on a bot that cannot move
+      }
+      if (!played) return;
+      room.phase = room.match.phase;
+      roomStore.touch(room);
+      broadcastMatch(matchEngine, room);
+      scheduleBotTurns(room);
+    }, botTurnDelayMs);
+    timer.unref?.();
+    botTimers.set(room.code, timer);
+  }
   const cleanupTimer = cleanupIntervalMs > 0
     ? setInterval(() => roomStore.sweepExpired(), cleanupIntervalMs)
     : null;
@@ -91,6 +137,10 @@ export function createThirteenServer({
     });
     if (room.phase === 'playing' || room.phase === 'complete') {
       broadcastMatch(matchEngine, room);
+      // Picks the bots back up if a bot was on turn and nothing is pending --
+      // after a server restart restored the room, say. Guarded so a client
+      // reconnecting repeatedly cannot keep pushing the next turn back.
+      if (!botTimers.has(room.code)) scheduleBotTurns(room);
     } else {
       broadcastLobby(roomStore, room);
     }
@@ -98,7 +148,7 @@ export function createThirteenServer({
     socket.on('message', raw => {
       try {
         const message = JSON.parse(raw.toString());
-        handleSocketMessage({ message, socket, room, player, roomStore, matchEngine });
+        handleSocketMessage({ message, socket, room, player, roomStore, matchEngine, scheduleBotTurns });
       } catch (error) {
         const normalized = normalizeError(error);
         sendSocket(socket, {
@@ -141,6 +191,8 @@ export function createThirteenServer({
     },
     async close() {
       if (cleanupTimer) clearInterval(cleanupTimer);
+      for (const timer of botTimers.values()) clearTimeout(timer);
+      botTimers.clear();
       for (const room of roomStore.rooms.values()) {
         for (const player of room.players) {
           if (!player.socket) continue;
@@ -267,7 +319,7 @@ async function handleHttp(request, response, {
   throw new RoomError('Route not found.', 'NOT_FOUND', 404);
 }
 
-function handleSocketMessage({ message, socket, room, player, roomStore, matchEngine }) {
+function handleSocketMessage({ message, socket, room, player, roomStore, matchEngine, scheduleBotTurns }) {
   if (!message || typeof message.type !== 'string') {
     throw new RoomError('A message type is required.', 'INVALID_MESSAGE');
   }
@@ -277,10 +329,10 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
     roomStore.removePlayer(room, player);
     if (room.match && !room.match.roundOver) {
       matchEngine.replaceWithBot(room.match, player.seat);
-      matchEngine.runBots(room.match);
       room.phase = room.match.phase;
       roomStore.touch(room);
       broadcastMatch(matchEngine, room);
+      scheduleBotTurns(room);
     } else {
       broadcastLobby(roomStore, room);
     }
@@ -308,11 +360,11 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
       throw new RoomError('Every player must be connected and ready.', 'PLAYERS_NOT_READY', 409);
     }
     const match = matchEngine.createMatch(room.players);
-    matchEngine.runBots(match);
     room.match = match;
     room.phase = match.phase;
     roomStore.touch(room);
     broadcastMatch(matchEngine, room);
+    scheduleBotTurns(room);
     return;
   }
 
@@ -337,29 +389,31 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
       carryScores,
       round: (room.match.round || 1) + 1
     });
-    matchEngine.runBots(match);
     room.match = match;
     room.phase = match.phase;
     roomStore.touch(room);
     broadcastMatch(matchEngine, room);
+    scheduleBotTurns(room);
     return;
   }
 
   if (message.type === 'play') {
     matchEngine.play(room.match, player.seat, message.cardIds);
-    matchEngine.runBots(room.match);
     room.phase = room.match.phase;
     roomStore.touch(room);
+    // Broadcast this move on its own before any bot answers it, so the player
+    // who made it actually sees it land.
     broadcastMatch(matchEngine, room);
+    scheduleBotTurns(room);
     return;
   }
 
   if (message.type === 'pass') {
     matchEngine.pass(room.match, player.seat);
-    matchEngine.runBots(room.match);
     room.phase = room.match.phase;
     roomStore.touch(room);
     broadcastMatch(matchEngine, room);
+    scheduleBotTurns(room);
     return;
   }
 

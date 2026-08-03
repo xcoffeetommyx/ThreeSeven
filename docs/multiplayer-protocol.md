@@ -210,11 +210,15 @@ this round, or `null` before it has acted. It is either
 { "kind": "play", "label": "Pair 9", "cards": [{ "id": "9S", "rank": "9", "suit": "S", "rankValue": 6 }] }
 ```
 
-or `{ "kind": "pass", "label": "Passed", "cards": [] }`. This exists because a
-single client action is answered with one broadcast that already has any bot
-turns resolved into it, so the intermediate turns are otherwise unobservable
-and the pile alone cannot show who played what. `cards` holds only cards that
-have already been played face up, so it carries no hand information.
+or `{ "kind": "pass", "label": "Passed", "cards": [] }`. `cards` holds only cards
+that have already been played face up, so it carries no hand information.
+
+Turns are broadcast one at a time. An accepted action is broadcast before any
+bot answers it, and each bot then takes a single turn on a short timer with
+its own broadcast, so every player sees each move land in order. Resolving a
+chain of bot turns before broadcasting would collapse them into one state, in
+which only the last move of the chain is visible and the ones before it appear
+never to have happened.
 
 #### `error`
 

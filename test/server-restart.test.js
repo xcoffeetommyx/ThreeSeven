@@ -28,7 +28,8 @@ test('an in-progress match survives a graceful restart against the same database
     port: 0,
     roomStore: firstRoomStore,
     snapshotStore: firstSnapshotStore,
-    matchEngine
+    matchEngine,
+    botTurnDelayMs: 0
   });
   const firstAddress = await firstServer.listen();
   const firstOrigin = `http://127.0.0.1:${firstAddress.port}`;
@@ -75,7 +76,8 @@ test('an in-progress match survives a graceful restart against the same database
     port: 0,
     roomStore: secondRoomStore,
     snapshotStore: secondSnapshotStore,
-    matchEngine
+    matchEngine,
+    botTurnDelayMs: 0
   });
   const secondAddress = await secondServer.listen();
   const secondOrigin = `http://127.0.0.1:${secondAddress.port}`;
