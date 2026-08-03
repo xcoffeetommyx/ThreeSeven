@@ -1519,6 +1519,89 @@
       .brand-title { margin: 12px 0 6px; }
     }
 
+    /* Landscape phones. The portrait stack simply does not fit: measured at
+       566px of content against a 375px viewport, which pushed the whole
+       Play/Pass bar off screen and made the game unplayable. Height is the
+       only scarce axis here -- width is abundant -- so every vertical
+       measurement is tightened, the opponents' card-back stacks (decorative,
+       the count is already written next to them) are dropped, and the app is
+       allowed to use more of the available width so the hand still fits
+       comfortably at the smaller card size. Must stay after the max-height
+       block above, which it deliberately overrides.
+
+       The 640px ceiling is measured, not arbitrary: the uncompacted layout
+       needs about 604px, so anything shorter than that overflows. An earlier
+       520px cutoff left a band around 540px where the Play bar was still
+       pushed off screen. */
+    @media (orientation: landscape) and (max-height: 640px) {
+      :root { --card-w: clamp(34px, 9.5vh, 46px); }
+      .app { width: min(100%, 780px); }
+
+      .screen {
+        padding-top: calc(6px + var(--safe-top));
+        padding-bottom: calc(6px + var(--safe-bottom));
+      }
+      .game-screen { gap: 5px; }
+
+      .icon-btn, .score-pill { width: 34px; height: 34px; min-width: 34px; font-size: 16px; }
+      .game-title-small strong { font-size: 13px; }
+      .game-title-small span { font-size: 10px; margin-top: 0; }
+
+      .seat { padding: 5px 8px; border-radius: 12px; gap: 4px; }
+      .avatar { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
+      .seat-name strong { font-size: 12px; }
+      .seat-name span { font-size: 9.5px; }
+      .mini-cards { display: none; }
+
+      .table-zone { padding: 7px 10px; }
+      .round-status { gap: 8px; }
+      .status-copy strong { font-size: 13px; }
+      .status-copy span { font-size: 10px; }
+      .combo-chip { padding: 5px 9px; font-size: 10px; }
+      .pile-wrap { min-height: 0; padding: 4px 0 2px; }
+      /* The pile's own cards are sized off viewport *width*, which is the
+         plentiful axis in landscape -- left alone they stay 60x85 and are
+         what actually keeps the table too tall. Sized off height here. */
+      .card.played {
+        width: clamp(30px, 5.6vh, 44px);
+        height: calc(clamp(30px, 5.6vh, 44px) * 1.42);
+      }
+      .empty-pile { min-height: 0; padding: 8px 12px; width: min(100%, 260px); }
+      .empty-pile strong { font-size: 12px; }
+      .empty-pile span { font-size: 10px; margin-top: 2px; }
+      .log-strip { padding-top: 2px; }
+      .log-item { font-size: 9.5px; padding: 3px 6px; }
+
+      .player-head { padding: 6px 12px 2px; }
+      .player-head strong { font-size: 12px; }
+      .player-head span, .validation { font-size: 10px; }
+      .hand-scroll { padding: 2px 12px 6px; }
+      .hand-row { min-height: calc(var(--card-h) + 8px); }
+
+      .action-bar { gap: 6px; }
+      .action-btn { min-height: 34px; font-size: 12px; border-radius: 11px; }
+    }
+
+    /* The shortest landscape there is -- an original-size iPhone is 320px tall
+       this way round, where even the compacted layout above runs ~37px over.
+       The secondary status lines go: each is duplicated elsewhere on screen
+       (the active seat is highlighted, the pile is visible, card counts sit
+       beside each name), so losing them costs nothing that cannot be read
+       from the table itself. */
+    @media (orientation: landscape) and (max-height: 340px) {
+      :root { --card-w: 30px; }
+      .game-screen { gap: 3px; }
+      .screen {
+        padding-top: calc(4px + var(--safe-top));
+        padding-bottom: calc(4px + var(--safe-bottom));
+      }
+      .table-zone { padding: 5px 10px; }
+      .icon-btn, .score-pill { width: 30px; height: 30px; min-width: 30px; }
+      .status-copy span, .seat-name span { display: none; }
+      .player-head { padding: 4px 12px 2px; }
+      .action-btn { min-height: 30px; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .card.played.enter, .card.card-exit, .card.dealt, .seat.turn-start, .player-panel.turn-start,
       .modal-backdrop, .modal, .modal.round-end, .result-row.winner-flourish, .result-row.winner-flourish::after {
@@ -2740,7 +2823,11 @@
       // accumulates across thirteen cards into a spurious overflow.
       const spanFactor = 1 + HAND_FAN_VISIBLE_RATIO * (cards.length - 1);
       const widthToFit = Math.floor((availableWidth - cards.length) / spanFactor);
-      const cardWidth = Math.max(HAND_FAN_MIN_CARD_WIDTH, Math.min(naturalWidth, widthToFit));
+      // Never wider than the CSS size: the floor is a limit on how far cards
+      // may be shrunk to fit, not a size to grow them to. Clamping the other
+      // way round would scale cards *up* past their natural width wherever
+      // that width is already below the floor, as it is on landscape phones.
+      const cardWidth = Math.min(naturalWidth, Math.max(HAND_FAN_MIN_CARD_WIDTH, widthToFit));
       // --card-h has to be set alongside --card-w. It is declared on :root as
       // calc(var(--card-w) * 1.42), and a custom property resolves its own
       // var() references on the element that declares it -- so :root's value
