@@ -1502,7 +1502,12 @@
       .mini-cards { height: 20px; }
       .card-back-mini { width: 15px; height: 21px; margin-left: -6px; }
       .pile-wrap { min-height: 96px; padding: 8px 0 6px; }
-      .log-strip { display: none; }
+      /* The play history used to be display:none here, which silently took it
+         away on any short viewport -- iPhone SE, every phone in landscape, and
+         standalone PWAs once the safe-area insets bite. Since it is the only
+         record of what everyone played, it now shrinks instead of vanishing. */
+      .log-strip { gap: 4px; padding-top: 2px; }
+      .log-item { font-size: 10px; padding: 4px 7px; max-width: 132px; }
       .action-btn { min-height: 44px; }
       .hand-scroll { padding-bottom: 10px; }
       .brand-block { padding-top: 12px; }
