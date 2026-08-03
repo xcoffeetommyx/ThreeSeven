@@ -155,6 +155,46 @@ test('carries running scores into a new round so a series accumulates', () => {
   assert.deepEqual(partial.players.map(player => player.score), [5, 0, 0, 0]);
 });
 
+test('records the last action per seat so collapsed bot turns stay visible', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([human(1, 'Host'), human(2, 'Guest')]);
+
+  // Nothing has happened yet.
+  assert.ok(match.players.every(player => player.lastPlay === null));
+
+  engine.play(match, 1, ['3S']);
+  const host = match.players.find(player => player.seat === 1);
+  assert.equal(host.lastPlay.kind, 'play');
+  assert.deepEqual(host.lastPlay.cards.map(card => card.id), ['3S']);
+  assert.ok(typeof host.lastPlay.label === 'string' && host.lastPlay.label.length);
+
+  engine.pass(match, 2);
+  const guest = match.players.find(player => player.seat === 2);
+  assert.equal(guest.lastPlay.kind, 'pass');
+  assert.deepEqual(guest.lastPlay.cards, []);
+
+  // The host's own record is untouched by the guest acting, which is the whole
+  // point: several turns can resolve between two broadcasts.
+  assert.deepEqual(host.lastPlay.cards.map(card => card.id), ['3S']);
+
+  // It reaches clients, and carries only cards that are already on the table.
+  const view = engine.viewFor(match, 1, new Map([[1, true], [2, true]]));
+  const seatOne = view.state.players.find(player => player.seat === 1);
+  const seatTwo = view.state.players.find(player => player.seat === 2);
+  assert.deepEqual(seatOne.lastPlay.cards.map(card => card.id), ['3S']);
+  assert.equal(seatTwo.lastPlay.kind, 'pass');
+
+  // Privacy still holds: no unplayed card of another seat appears anywhere.
+  const serialized = JSON.stringify(view);
+  for (const card of match.players[1].hand) {
+    assert.equal(serialized.includes(`"${card.id}"`), false, `Leaked guest card ${card.id}`);
+  }
+
+  // The projection is a copy -- mutating it cannot corrupt match state.
+  seatOne.lastPlay.cards[0].rank = 'TAMPERED';
+  assert.equal(host.lastPlay.cards[0].rank, '3');
+});
+
 function assertRoomError(action, code) {
   assert.throws(
     action,

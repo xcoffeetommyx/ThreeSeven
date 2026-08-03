@@ -136,6 +136,11 @@ export class MatchEngine {
       combo
     };
     match.openingRequired = false;
+    player.lastPlay = {
+      kind: 'play',
+      label: comboShort(combo),
+      cards: match.currentLead.cards.map(card => ({ ...card }))
+    };
     match.lastMoveText = `${player.name} played ${comboDescription(combo)}.`;
     match.log.unshift(`${player.name}: ${comboShort(combo)}`);
 
@@ -151,6 +156,7 @@ export class MatchEngine {
     }
 
     player.passed = true;
+    player.lastPlay = { kind: 'pass', label: 'Passed', cards: [] };
     match.lastMoveText = `${player.name} passed.`;
     match.log.unshift(`${player.name}: Pass`);
 
@@ -217,6 +223,15 @@ export class MatchEngine {
           passed: player.passed,
           finished: player.finished,
           place: player.place,
+          // Played cards only -- already public the moment they hit the table,
+          // so this carries no hand information.
+          lastPlay: player.lastPlay
+            ? {
+                kind: player.lastPlay.kind,
+                label: player.lastPlay.label,
+                cards: player.lastPlay.cards.map(card => ({ ...card }))
+              }
+            : null,
           score: player.score,
           connected: player.type === 'bot' ? true : connections.get(player.seat) === true
         })),
@@ -250,6 +265,11 @@ function createMatchPlayer({ seat, name, avatar, type, style, score = 0 }) {
     passed: false,
     finished: false,
     place: null,
+    // The seat's most recent action this round. Every action a client makes is
+    // answered with a single broadcast that already has the bots' turns
+    // resolved into it, so without recording this per seat the intermediate
+    // turns are unrecoverable and only the final pile is ever visible.
+    lastPlay: null,
     score
   };
 }

@@ -180,6 +180,7 @@ every accepted action:
         "cardCount": 13,
         "passed": false,
         "finished": false,
+        "lastPlay": null,
         "score": 0
       }
     ],
@@ -201,6 +202,19 @@ every accepted action:
 
 `hand` is created separately for each recipient. No public player object may
 contain card identities.
+
+Each public player also carries `lastPlay`: that seat's most recent action
+this round, or `null` before it has acted. It is either
+
+```json
+{ "kind": "play", "label": "Pair 9", "cards": [{ "id": "9S", "rank": "9", "suit": "S", "rankValue": 6 }] }
+```
+
+or `{ "kind": "pass", "label": "Passed", "cards": [] }`. This exists because a
+single client action is answered with one broadcast that already has any bot
+turns resolved into it, so the intermediate turns are otherwise unobservable
+and the pile alone cannot show who played what. `cards` holds only cards that
+have already been played face up, so it carries no hand information.
 
 #### `error`
 

@@ -882,6 +882,51 @@
       padding-left: 4px;
     }
 
+    /* Occupies the same 26px row as .mini-cards, which it replaces, so a seat
+       never changes height when its owner acts. */
+    .seat-play {
+      height: 26px;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      overflow: hidden;
+    }
+
+    .seat-play-card {
+      flex: 0 0 auto;
+      background: var(--ivory);
+      border: 1px solid rgba(0,0,0,.18);
+      border-radius: 4px;
+      padding: 2px 4px;
+      font-family: var(--font-card);
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.1;
+      white-space: nowrap;
+      box-shadow: 0 2px 5px rgba(0,0,0,.28);
+    }
+
+    .seat-play-card.red { color: var(--card-red); }
+    .seat-play-card.black { color: var(--card-black); }
+
+    .seat-play-more {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      flex: 0 0 auto;
+    }
+
+    .seat-play-pass {
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      border: 1px dashed var(--line-strong);
+      border-radius: 999px;
+      padding: 3px 8px;
+    }
+
     /* Opponent hidden cards — a proper little patterned card back */
     .card-back-mini {
       width: 19px;
@@ -1293,17 +1338,26 @@
     .card.played .pips .pip { font-size: 12px; font-size: 17cqh; }
 
     /* ---------- Action bar ---------- */
+    /* Auto columns rather than a fixed four: the online bar carries five
+       controls (it has a Code button the solo bar does not), and against four
+       fixed columns that wrapped onto a second row -- which in landscape was
+       enough to push the whole bar back off screen. Auto-flow keeps whatever
+       number of controls a screen has on one row. */
     .action-bar {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
       gap: 8px;
       padding-bottom: max(0px, var(--safe-bottom));
     }
 
     /* Between rounds the per-turn controls are replaced by the two choices
        that actually apply then, so they get the full width rather than
-       sitting in four turn-sized columns. */
-    .action-bar.between-rounds { grid-template-columns: 1fr 2fr; }
+       sitting in turn-sized columns. */
+    .action-bar.between-rounds {
+      grid-auto-flow: row;
+      grid-template-columns: 1fr 2fr;
+    }
 
     .action-btn {
       min-height: 48px;
@@ -1551,7 +1605,11 @@
       .avatar { width: 22px; height: 22px; border-radius: 7px; font-size: 11px; }
       .seat-name strong { font-size: 12px; }
       .seat-name span { font-size: 9.5px; }
-      .mini-cards { display: none; }
+      /* Both of these live on the seat's second row. It is dropped entirely
+         here to buy back the height the layout needs; the card counts stay
+         beside each name, and the play history strip along the table still
+         records what everyone played. */
+      .mini-cards, .seat-play { display: none; }
 
       .table-zone { padding: 7px 10px; }
       .round-status { gap: 8px; }
@@ -2606,6 +2664,11 @@
       game.currentLead = { playerIndex, cards: sortCards(cards, 'rank'), combo };
       if (game.openingRequired) game.openingRequired = false;
 
+      player.lastPlay = {
+        kind: 'play',
+        label: comboShort(combo),
+        cards: game.currentLead.cards.map(card => ({ ...card }))
+      };
       const text = `${player.name} played ${comboDescription(combo)}.`;
       game.lastMoveText = text;
       game.log.unshift(`${player.name}: ${comboShort(combo)}`);
@@ -2622,6 +2685,7 @@
       }
       const player = game.players[playerIndex];
       player.passed = true;
+      player.lastPlay = { kind: 'pass', label: 'Passed', cards: [] };
       game.lastMoveText = `${player.name} passed.`;
       game.log.unshift(`${player.name}: Pass`);
 
@@ -3282,8 +3346,30 @@
             <div class="avatar">${escapeHtml(p.avatar || initialsForName(p.name, 'P'))}</div>
             <div class="seat-name"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(status)}</span></div>
           </div>
-          <div class="mini-cards">${Array.from({ length: miniCount }, () => '<div class="card-back-mini"></div>').join('')}</div>
+          ${renderSeatLastPlay(p.lastPlay, miniCount)}
         </div>`;
+    }
+
+    // What this seat did most recently. It replaces the row of face-down card
+    // backs rather than adding a line, so the seat keeps its height -- and the
+    // hand size those backs stood for is already written beside the name. With
+    // bot turns resolved server-side into a single broadcast, this is the only
+    // way the intermediate turns are visible at all without reading the log.
+    function renderSeatLastPlay(lastPlay, miniCount) {
+      if (!lastPlay) {
+        return `<div class="mini-cards">${Array.from({ length: miniCount }, () => '<div class="card-back-mini"></div>').join('')}</div>`;
+      }
+      if (lastPlay.kind === 'pass') {
+        return '<div class="seat-play"><span class="seat-play-pass">Passed</span></div>';
+      }
+      const cards = (lastPlay.cards || []).slice(0, 5).map(card => {
+        const red = card.suit === 'D' || card.suit === 'H';
+        return `<span class="seat-play-card ${red ? 'red' : 'black'}">${escapeHtml(card.rank)}${SUIT_SYMBOL[card.suit]}</span>`;
+      }).join('');
+      const overflow = (lastPlay.cards || []).length > 5
+        ? `<span class="seat-play-more">+${lastPlay.cards.length - 5}</span>`
+        : '';
+      return `<div class="seat-play">${cards}${overflow}</div>`;
     }
 
     function renderHandoff() {
@@ -3464,7 +3550,7 @@
             <div class="avatar">${escapeHtml(p.avatar)}</div>
             <div class="seat-name"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(status)}</span></div>
           </div>
-          <div class="mini-cards">${Array.from({ length: miniCount }, () => '<div class="card-back-mini"></div>').join('')}</div>
+          ${renderSeatLastPlay(p.lastPlay, miniCount)}
         </div>`;
     }
 
