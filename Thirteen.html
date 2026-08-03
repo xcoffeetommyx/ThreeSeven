@@ -1300,6 +1300,11 @@
       padding-bottom: max(0px, var(--safe-bottom));
     }
 
+    /* Between rounds the per-turn controls are replaced by the two choices
+       that actually apply then, so they get the full width rather than
+       sitting in four turn-sized columns. */
+    .action-bar.between-rounds { grid-template-columns: 1fr 2fr; }
+
     .action-btn {
       min-height: 48px;
       border-radius: 15px;
@@ -2049,7 +2054,16 @@
       }
       if (message.type === 'lobby') syncLobbyFromServer(message);
       if (message.type === 'match_state') {
-        if (multiplayer.phase !== 'playing') dealtHandOwners = new Set();
+        // A next round arrives as just another match_state while the phase is
+        // already 'playing', so the round number is what identifies a fresh
+        // deal. Without this the new hand would appear with no deal animation
+        // and the pile would not register as new.
+        const previousRound = networkGame && networkGame.state ? networkGame.state.round : null;
+        const incomingRound = message.state ? message.state.round : null;
+        if (multiplayer.phase !== 'playing' || incomingRound !== previousRound) {
+          dealtHandOwners = new Set();
+          lastPileSignature = null;
+        }
         networkGame = message;
         multiplayer.phase = 'playing';
         screen = 'networkMatch';
@@ -3122,13 +3136,20 @@
             </div>
           </section>
 
+          ${roundOver ? `
+          <nav class="action-bar between-rounds">
+            <button class="action-btn" data-action="leaveLobby">Leave</button>
+            ${multiplayer.isHost
+              ? `<button class="action-btn play" data-action="nextRound" ${actionLock ? 'disabled' : ''}>Next Round</button>`
+              : `<button class="action-btn" disabled>Waiting for the host…</button>`}
+          </nav>` : `
           <nav class="action-bar">
             <button class="action-btn" data-action="copyRoomCode">Code</button>
             <button class="action-btn" data-action="sort">Sort</button>
             <button class="action-btn" data-action="networkHint" ${myTurn ? '' : 'disabled'}>Hint</button>
             <button class="action-btn pass" data-action="networkPass" ${passDisabled ? 'disabled' : ''}>Pass</button>
             <button class="action-btn play" data-action="networkPlay" ${playDisabled ? 'disabled' : ''}>Play</button>
-          </nav>
+          </nav>`}
         </main>`;
     }
 
@@ -3587,6 +3608,7 @@
         if (action === 'networkHint') return networkHintMove();
         if (action === 'networkPass') return networkPassMove();
         if (action === 'networkPlay') return networkPlayMove();
+        if (action === 'nextRound') return networkNextRound();
         return;
       }
       if (!game || game.roundOver) return;
@@ -3741,6 +3763,21 @@
       actionLock = true;
       cuePass();
       if (!sendMultiplayer('pass')) actionLock = false;
+      render();
+    }
+
+    function networkNextRound() {
+      if (actionLock) return;
+      const state = getNetworkState();
+      if (!state || !state.roundOver) return;
+      if (!multiplayer.isHost) {
+        showToast('Only the host can start the next round.');
+        return;
+      }
+      actionLock = true;
+      // The fresh match_state that comes back clears actionLock and re-renders,
+      // as it does for every other action.
+      if (!sendMultiplayer('next_round')) actionLock = false;
       render();
     }
 

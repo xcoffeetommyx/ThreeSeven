@@ -26,10 +26,19 @@ export class MatchEngine {
     this.shuffleDeck = shuffleDeck;
   }
 
-  createMatch(roomPlayers) {
+  // `carryScores` seeds each seat's running total and `round` continues the
+  // count, so a room can play a series of rounds whose points accumulate
+  // rather than resetting on every deal. Absent, this is round 1 from zero.
+  createMatch(roomPlayers, { carryScores = null, round = 1 } = {}) {
     if (!Array.isArray(roomPlayers) || roomPlayers.length < 2 || roomPlayers.length > TABLE_SIZE) {
       throw new RoomError('A match requires two to four players.', 'INVALID_PLAYER_COUNT');
     }
+
+    const scoreForSeat = seat => {
+      if (!carryScores) return 0;
+      const carried = carryScores instanceof Map ? carryScores.get(seat) : carryScores[seat];
+      return Number.isFinite(carried) ? carried : 0;
+    };
 
     const players = roomPlayers
       .slice()
@@ -39,7 +48,8 @@ export class MatchEngine {
         name: player.name,
         avatar: initialsForName(player.name, `P${player.seat}`),
         type: 'human',
-        style: 'human'
+        style: 'human',
+        score: scoreForSeat(player.seat)
       }));
 
     const usedBotNames = new Set(players.map(player => player.name));
@@ -53,7 +63,8 @@ export class MatchEngine {
         name: profile.name,
         avatar: profile.avatar,
         type: 'bot',
-        style: profile.style
+        style: profile.style,
+        score: scoreForSeat(seat)
       }));
     }
     players.sort((a, b) => a.seat - b.seat);
@@ -71,7 +82,7 @@ export class MatchEngine {
     }
 
     return {
-      round: 1,
+      round,
       phase: 'playing',
       players,
       activeSeat: starter.seat,
@@ -228,7 +239,7 @@ export function secureShuffle(deck) {
   return shuffled;
 }
 
-function createMatchPlayer({ seat, name, avatar, type, style }) {
+function createMatchPlayer({ seat, name, avatar, type, style, score = 0 }) {
   return {
     seat,
     name,
@@ -239,7 +250,7 @@ function createMatchPlayer({ seat, name, avatar, type, style }) {
     passed: false,
     finished: false,
     place: null,
-    score: 0
+    score
   };
 }
 

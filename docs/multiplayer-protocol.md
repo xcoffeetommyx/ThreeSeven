@@ -262,6 +262,24 @@ or unknown identifiers.
 The server rejects a pass when the sender is not active or controls an open
 pile.
 
+#### `next_round`
+
+```json
+{
+  "type": "next_round"
+}
+```
+
+Deals the next round of a series once the current one is over. The server
+requires the sender to be the host, the current round to have finished, and
+every occupied seat to be connected; readiness is a lobby concept and is not
+re-checked. Seats keep their running scores, so points accumulate across a
+series rather than resetting, and the `round` number increments. A seat
+vacated mid-series is refilled by a bot that inherits that seat's score, so
+the table's totals stay consistent. The new deal reaches every player as an
+ordinary `match_state`, distinguishable from an update to the current round
+by its higher `round` value.
+
 #### `leave_room`
 
 ```json

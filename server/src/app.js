@@ -316,6 +316,35 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
     return;
   }
 
+  if (message.type === 'next_round') {
+    if (!room.match || !room.match.roundOver) {
+      throw new RoomError('The current round is still in progress.', 'ROUND_IN_PROGRESS', 409);
+    }
+    if (!player.isHost) {
+      throw new RoomError('Only the host can start the next round.', 'HOST_REQUIRED', 403);
+    }
+    if (room.players.length < 2) {
+      throw new RoomError('At least two players are required.', 'PLAYERS_REQUIRED', 409);
+    }
+    if (!room.players.every(candidate => candidate.connected)) {
+      throw new RoomError('Every player must be connected.', 'PLAYERS_NOT_READY', 409);
+    }
+    // Seats keep their running totals across rounds; a seat vacated mid-series
+    // is refilled by a bot that inherits that seat's score, so the table's
+    // points stay consistent from round to round.
+    const carryScores = new Map(room.match.players.map(entry => [entry.seat, entry.score]));
+    const match = matchEngine.createMatch(room.players, {
+      carryScores,
+      round: (room.match.round || 1) + 1
+    });
+    matchEngine.runBots(match);
+    room.match = match;
+    room.phase = match.phase;
+    roomStore.touch(room);
+    broadcastMatch(matchEngine, room);
+    return;
+  }
+
   if (message.type === 'play') {
     matchEngine.play(room.match, player.seat, message.cardIds);
     matchEngine.runBots(room.match);

@@ -3,6 +3,9 @@ import test from 'node:test';
 import WebSocket from 'ws';
 import { createThirteenServer } from '../server/src/app.js';
 import { MatchEngine } from '../server/src/match-engine.js';
+import rules from '../shared/rules.js';
+
+const { getLegalMoves } = rules;
 
 test('serves health, the game, and an authenticated lobby', async t => {
   const server = createThirteenServer({ host: '127.0.0.1', port: 0 });
@@ -261,6 +264,89 @@ test('starts an authoritative private match and accepts validated plays', async 
   );
   assert.equal(staleResponse.status, 401);
   assert.equal((await staleResponse.json()).code, 'INVALID_SESSION');
+});
+
+test('starts the next round on host request, carrying scores forward', async t => {
+  const matchEngine = new MatchEngine({ shuffleDeck: deck => deck.slice() });
+  const server = createThirteenServer({ host: '127.0.0.1', port: 0, matchEngine });
+  const address = await server.listen();
+  const origin = `http://127.0.0.1:${address.port}`;
+  t.after(() => server.close());
+
+  const hostSession = await postJson(`${origin}/api/rooms`, {
+    clientId: 'next_round_host', name: 'Host'
+  });
+  const guestSession = await postJson(
+    `${origin}/api/rooms/${hostSession.roomCode}/join`,
+    { clientId: 'next_round_guest', name: 'Guest' }
+  );
+
+  const host = await openSocket(origin, hostSession, 'next_round_host');
+  const guest = await openSocket(origin, guestSession, 'next_round_guest');
+  t.after(() => host.socket.close());
+  t.after(() => guest.socket.close());
+  await waitFor(() =>
+    host.messages.some(m => m.type === 'lobby') && guest.messages.some(m => m.type === 'lobby')
+  );
+
+  host.socket.send(JSON.stringify({ type: 'set_ready', ready: true }));
+  guest.socket.send(JSON.stringify({ type: 'set_ready', ready: true }));
+  await waitFor(() =>
+    latest(host.messages, 'lobby')?.you.ready === true &&
+    latest(guest.messages, 'lobby')?.you.ready === true
+  );
+  host.socket.send(JSON.stringify({ type: 'start_match' }));
+  await waitFor(() => host.messages.some(m => m.type === 'match_state'));
+
+  // Refusing a next round while the round is still live.
+  const errorsBefore = host.messages.filter(m => m.type === 'error').length;
+  host.socket.send(JSON.stringify({ type: 'next_round' }));
+  await waitFor(() => host.messages.filter(m => m.type === 'error').length > errorsBefore);
+  assert.equal(latest(host.messages, 'error').code, 'ROUND_IN_PROGRESS');
+
+  // Drive the round to completion through the authoritative server.
+  const room = server.roomStore.get(hostSession.roomCode);
+  await waitFor(() => {
+    if (room.match.roundOver) return true;
+    const active = room.match.players.find(p => p.seat === room.match.activeSeat);
+    const socket = active.seat === 1 ? host.socket : guest.socket;
+    const moves = getLegalMoves(
+      active.hand,
+      room.match.currentLead && room.match.currentLead.combo,
+      room.match.openingRequired
+    );
+    if (moves.length) socket.send(JSON.stringify({ type: 'play', cardIds: moves[0].cards.map(c => c.id) }));
+    else socket.send(JSON.stringify({ type: 'pass' }));
+    return false;
+  }, 8_000);
+
+  const finished = latest(host.messages, 'match_state').state;
+  assert.equal(finished.roundOver, true);
+  const scoresAfterRoundOne = new Map(finished.players.map(p => [p.seat, p.score]));
+  assert.ok([...scoresAfterRoundOne.values()].some(score => score !== 0));
+  const roundOne = finished.round;
+
+  // A non-host cannot start the next round.
+  const guestErrors = guest.messages.filter(m => m.type === 'error').length;
+  guest.socket.send(JSON.stringify({ type: 'next_round' }));
+  await waitFor(() => guest.messages.filter(m => m.type === 'error').length > guestErrors);
+  assert.equal(latest(guest.messages, 'error').code, 'HOST_REQUIRED');
+
+  // The host can, and every seat keeps its running total.
+  host.socket.send(JSON.stringify({ type: 'next_round' }));
+  await waitFor(() => latest(host.messages, 'match_state').state.roundOver === false);
+
+  const nextRound = latest(host.messages, 'match_state');
+  assert.equal(nextRound.state.roundOver, false);
+  assert.equal(nextRound.hand.length, 13, 'a fresh hand is dealt');
+  assert.deepEqual(nextRound.state.placements, []);
+  assert.notEqual(nextRound.state.round, roundOne);
+  for (const player of nextRound.state.players) {
+    assert.equal(player.score, scoresAfterRoundOne.get(player.seat), `seat ${player.seat} kept its score`);
+  }
+  // The other player is dealt into the same new round.
+  await waitFor(() => latest(guest.messages, 'match_state').state.roundOver === false);
+  assert.equal(latest(guest.messages, 'match_state').hand.length, 13);
 });
 
 async function postJson(url, body) {

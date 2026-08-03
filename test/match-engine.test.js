@@ -128,6 +128,33 @@ test('can complete a deterministic authoritative round and assign every placemen
   assert.ok(actions < 500);
 });
 
+test('carries running scores into a new round so a series accumulates', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const roomPlayers = [human(1, 'Host'), human(2, 'Guest')];
+
+  const fresh = engine.createMatch(roomPlayers);
+  assert.deepEqual(fresh.players.map(player => player.score), [0, 0, 0, 0]);
+
+  const carried = engine.createMatch(roomPlayers, {
+    carryScores: new Map([[1, 3], [2, -2], [3, 1], [4, 0]])
+  });
+  assert.deepEqual(carried.players.map(player => player.score), [3, -2, 1, 0]);
+
+  // A fresh deal, not a resumed one: full hands and no placements yet.
+  assert.ok(carried.players.every(player => player.hand.length === 13));
+  assert.equal(carried.roundOver, false);
+  assert.deepEqual(carried.placements, []);
+
+  // Round points add on top of what was carried rather than replacing it.
+  const seatOne = carried.players.find(player => player.seat === 1);
+  seatOne.score += 3;
+  assert.equal(seatOne.score, 6);
+
+  // A plain object works as well as a Map, and unknown seats fall back to 0.
+  const partial = engine.createMatch(roomPlayers, { carryScores: { 1: 5 } });
+  assert.deepEqual(partial.players.map(player => player.score), [5, 0, 0, 0]);
+});
+
 function assertRoomError(action, code) {
   assert.throws(
     action,
