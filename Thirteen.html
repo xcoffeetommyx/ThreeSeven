@@ -38,11 +38,14 @@
       --line: rgba(232, 219, 190, 0.12);
       --line-strong: rgba(232, 219, 190, 0.24);
 
-      /* Card stock + pips */
-      --ivory: #f5eeddff;
-      --ivory-2: #ebe0c6;
-      --card-red: #b4232f;
-      --card-black: #1b2621;
+      /* Card stock + pips. The "black" suits are a slate blue rather than
+         true black, which separates the two colours far more legibly at the
+         small sizes a fanned hand forces. */
+      --ivory: #f7f1e2ff;
+      --ivory-2: #e9dec4;
+      --card-red: #b52a30;
+      --card-black: #3f6089;
+      --card-ink: rgba(24, 30, 40, 0.16);
 
       /* Brass accent, used with restraint */
       --gold: #e0bd6b;
@@ -1238,7 +1241,12 @@
       }
     }
 
-    .card.ghosted { opacity: .5; filter: grayscale(.3); }
+    /* Dimmed with a filter rather than opacity. Per-card opacity made every
+       card in the fan translucent, so each one revealed the card behind it --
+       and, worse, that card's drop shadow -- leaving a stacked dark seam along
+       every overlap. Filters keep the stock opaque, so the hand dims as one
+       surface with no bleed-through. */
+    .card.ghosted { filter: grayscale(.45) brightness(.72) saturate(.8); }
 
     /* A card leaving the hand toward the pile — plays once, then the play commits */
     .card.card-exit {
@@ -1281,7 +1289,11 @@
       to { transform: translateY(0) translateX(0) rotate(0) scale(1); opacity: 1; }
     }
 
-    /* corner index: rank stacked over suit, top-left + mirrored bottom-right */
+    /* Corner index: rank over a small suit emblem, top-left plus a mirrored
+       copy bottom-right. Deliberately kept stacked at the very edge rather
+       than spread rank-left / suit-right the way the reference deck does --
+       a hand fans horizontally here, so only a card's left edge is exposed
+       and a suit mark at the right edge would be hidden by the next card. */
     .corner {
       position: absolute;
       display: flex;
@@ -1291,37 +1303,35 @@
       z-index: 2;
       font-family: var(--font-card);
     }
-    .corner.tl { top: 5.5%; left: 7%; }
-    .corner.br { bottom: 5.5%; right: 7%; transform: rotate(180deg); }
-    .corner .cr { font-weight: 700; font-size: 16px; font-size: 19cqh; letter-spacing: -0.04em; }
-    .corner .cs { font-size: 12px; font-size: 14cqh; margin-top: 2cqh; }
+    .corner.tl { top: 5.5%; left: 6.5%; }
+    .corner.br { bottom: 5.5%; right: 6.5%; transform: rotate(180deg); }
+    .corner .cr { font-weight: 700; font-size: 16px; font-size: 20cqh; letter-spacing: -0.05em; }
+    .corner .cs { display: block; margin-top: 2.5cqh; }
 
-    /* center pip field */
-    .card-face { position: absolute; inset: 16% 22%; z-index: 1; }
-    .pips { position: absolute; inset: 0; }
-    .pips .pip {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      font-size: 13px;
-      font-size: 15cqh;
-      line-height: 1;
-    }
-    .pips .pip.flip { transform: translate(-50%, -50%) rotate(180deg); }
+    .suit-emblem { display: block; color: inherit; }
+    .suit-emblem.corner { width: 15cqh; height: 15cqh; }
+    .suit-emblem.center { width: 100%; height: 100%; }
+
+    /* The single central emblem sits in the card's middle panel. Inset far
+       less than the old pip grid needed: one mark should read boldly, and the
+       square emblem is width-constrained here, so a narrow panel was shrinking
+       it to a fraction of the card. Still clears the corner index above it. */
+    .card-face { position: absolute; inset: 13% 15%; z-index: 1; }
 
     .ace {
       position: absolute;
       inset: 0;
       display: grid;
       place-items: center;
-      font-size: 42px;
-      font-size: 48cqh;
-      line-height: 1;
-      filter: drop-shadow(0 2cqh 3cqh rgba(0,0,0,.14));
+      filter: drop-shadow(0 0.8cqh 1.2cqh rgba(0,0,0,.13));
     }
 
+    /* Fills its panel: the court figure is the card's whole illustration, so
+       insetting it again inside an already-inset panel just left it floating
+       small in the middle. */
     .face {
       position: absolute;
-      inset: 4% 11%;
+      inset: 0;
     }
     .face .face-art {
       position: absolute;
@@ -1684,31 +1694,66 @@
        set of shapes serves both red and black suits. -->
   <svg aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
     <defs>
-      <g id="face-jack-half">
-        <polygon fill="currentColor" points="16,128 84,128 66,58 34,58" />
-        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.45" d="M34,58 Q50,66 66,58" />
-        <circle fill="currentColor" cx="50" cy="42" r="14" />
-        <path fill="currentColor" d="M32,26 Q50,6 68,26 Q50,16 32,26 Z" />
-        <path fill="none" stroke="currentColor" stroke-width="2" d="M62,16 L76,4" />
-        <polygon fill="currentColor" points="74,2 82,6 76,10" />
+      <!-- Ornate suit emblems. Each is the suit's solid silhouette plus an
+           inset keyline that reads as engraving at card size. One large
+           emblem replaces the counted pip layouts, which turn to noise once
+           cards are only 40px wide. Recolour via currentColor. -->
+      <symbol id="suit-spade" viewBox="0 0 100 100">
+        <path id="shape-spade" d="M50 6 C36 26 10 38 10 57 C10 70 20 78 31 78 C39 78 45 74 48 68 C47 79 43 87 35 93 L65 93 C57 87 53 79 52 68 C55 74 61 78 69 78 C80 78 90 70 90 57 C90 38 64 26 50 6 Z" fill="currentColor" />
+        <use href="#shape-spade" fill="none" stroke="var(--ivory)" stroke-width="5" opacity=".32"
+             transform="translate(50 52) scale(.58) translate(-50 -52)" />
+      </symbol>
+      <symbol id="suit-heart" viewBox="0 0 100 100">
+        <path id="shape-heart" d="M50 92 C18 68 6 52 6 34 C6 18 18 7 32 7 C41 7 47 12 50 20 C53 12 59 7 68 7 C82 7 94 18 94 34 C94 52 82 68 50 92 Z" fill="currentColor" />
+        <use href="#shape-heart" fill="none" stroke="var(--ivory)" stroke-width="5" opacity=".32"
+             transform="translate(50 50) scale(.58) translate(-50 -50)" />
+      </symbol>
+      <symbol id="suit-diamond" viewBox="0 0 100 100">
+        <path id="shape-diamond" d="M50 5 C60 27 74 42 91 50 C74 58 60 73 50 95 C40 73 26 58 9 50 C26 42 40 27 50 5 Z" fill="currentColor" />
+        <use href="#shape-diamond" fill="none" stroke="var(--ivory)" stroke-width="5" opacity=".32"
+             transform="translate(50 50) scale(.56) translate(-50 -50)" />
+      </symbol>
+      <symbol id="suit-club" viewBox="0 0 100 100">
+        <g id="shape-club">
+          <circle cx="50" cy="26" r="19" />
+          <circle cx="26" cy="55" r="19" />
+          <circle cx="74" cy="55" r="19" />
+          <path d="M44 55 C44 72 40 84 32 93 L68 93 C60 84 56 72 56 55 Z" />
+        </g>
+        <use href="#shape-club" fill="currentColor" />
+        <use href="#shape-club" fill="none" stroke="var(--ivory)" stroke-width="5" opacity=".3"
+             transform="translate(50 55) scale(.56) translate(-50 -55)" />
+      </symbol>
+
+      <!-- Court figures. Single upright portraits rather than the traditional
+           mirrored double-head: that is what the reference deck does, and a
+           mirrored pair has to be drawn into a very tall box, which letterboxes
+           down to a narrow strip inside the card's panel. -->
+      <g id="face-jack">
+        <path fill="currentColor" d="M18 140 C18 112 30 99 50 99 C70 99 82 112 82 140 Z" />
+        <path fill="none" stroke="var(--ivory)" stroke-width="3" opacity=".45" d="M37 103 L50 118 L63 103" />
+        <circle fill="currentColor" cx="50" cy="72" r="20" />
+        <path fill="currentColor" d="M28 62 C28 42 40 32 50 32 C60 32 72 42 72 62 C62 53 38 53 28 62 Z" />
+        <path fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" d="M69 43 C79 33 85 26 89 18" />
+        <circle fill="var(--ivory)" opacity=".5" cx="50" cy="47" r="2.6" />
       </g>
-      <g id="face-queen-half">
-        <polygon fill="currentColor" points="14,128 86,128 68,58 32,58" />
-        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.45" d="M32,58 Q50,68 68,58" />
-        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.35" d="M26,44 Q18,70 28,58" />
-        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.35" d="M74,44 Q82,70 72,58" />
-        <circle fill="currentColor" cx="50" cy="40" r="15" />
-        <path fill="currentColor" d="M29,22 Q29,7 39,12 Q45,2 50,12 Q55,2 61,12 Q71,7 71,22 Z" />
-        <circle fill="currentColor" cx="50" cy="13" r="2.5" />
+      <g id="face-queen">
+        <path fill="currentColor" d="M14 140 C14 110 30 97 50 97 C70 97 86 110 86 140 Z" />
+        <path fill="currentColor" opacity=".5" d="M25 70 C18 97 22 113 31 121 C25 101 27 84 31 74 Z" />
+        <path fill="currentColor" opacity=".5" d="M75 70 C82 97 78 113 69 121 C75 101 73 84 69 74 Z" />
+        <circle fill="currentColor" cx="50" cy="70" r="20" />
+        <path fill="currentColor" d="M28 52 L28 33 L38 42 L44 25 L50 38 L56 25 L62 42 L72 33 L72 52 Z" />
+        <circle fill="var(--ivory)" opacity=".55" cx="50" cy="45" r="3" />
+        <path fill="none" stroke="var(--ivory)" stroke-width="2.6" opacity=".4" d="M40 110 L50 121 L60 110" />
       </g>
-      <g id="face-king-half">
-        <polygon fill="currentColor" points="12,128 88,128 70,58 30,58" />
-        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.45" d="M30,58 Q50,70 70,58" />
-        <circle fill="currentColor" cx="50" cy="40" r="16" />
-        <rect fill="currentColor" x="30" y="16" width="40" height="8" rx="1" />
-        <polygon fill="currentColor" points="30,16 37,5 44,16 50,2 56,16 63,5 70,16" />
-        <circle fill="currentColor" cx="50" cy="4" r="2.5" />
-        <path fill="none" stroke="currentColor" stroke-width="2" opacity="0.4" d="M40,50 Q50,56 60,50" />
+      <g id="face-king">
+        <path fill="currentColor" d="M12 140 C12 108 30 95 50 95 C70 95 88 108 88 140 Z" />
+        <path fill="currentColor" d="M33 73 C33 95 40 105 50 105 C60 105 67 95 67 73 Z" />
+        <circle fill="currentColor" cx="50" cy="65" r="20" />
+        <rect fill="currentColor" x="26" y="39" width="48" height="9" rx="2" />
+        <path fill="currentColor" d="M26 39 L32 22 L40 37 L50 18 L60 37 L68 22 L74 39 Z" />
+        <circle fill="var(--ivory)" opacity=".5" cx="50" cy="44" r="3" />
+        <path fill="none" stroke="var(--ivory)" stroke-width="2.6" opacity=".4" d="M39 112 L50 124 L61 112" />
       </g>
     </defs>
   </svg>
@@ -3572,31 +3617,21 @@
       const sym = SUIT_SYMBOL[card.suit];
       const rank = card.rank;
 
-      // Classic playing-card pip positions [xPercent, yPercent, flippedForBottomHalf]
-      const PIP_LAYOUTS = {
-        2:  [[50,10,false],[50,90,true]],
-        3:  [[50,10,false],[50,50,false],[50,90,true]],
-        4:  [[26,12,false],[74,12,false],[26,88,true],[74,88,true]],
-        5:  [[26,12,false],[74,12,false],[50,50,false],[26,88,true],[74,88,true]],
-        6:  [[26,12,false],[74,12,false],[26,50,false],[74,50,false],[26,88,true],[74,88,true]],
-        7:  [[26,11,false],[74,11,false],[50,30,false],[26,50,false],[74,50,false],[26,89,true],[74,89,true]],
-        8:  [[26,10,false],[74,10,false],[50,29,false],[26,48,false],[74,48,false],[50,71,true],[26,90,true],[74,90,true]],
-        9:  [[26,10,false],[74,10,false],[26,37,false],[74,37,false],[50,50,false],[26,63,true],[74,63,true],[26,90,true],[74,90,true]],
-        10: [[26,9,false],[74,9,false],[50,24,false],[26,37,false],[74,37,false],[26,63,true],[74,63,true],[50,76,true],[26,91,true],[74,91,true]]
-      };
+      const SUIT_EMBLEM = { S: 'suit-spade', H: 'suit-heart', D: 'suit-diamond', C: 'suit-club' };
+      const emblem = size =>
+        `<svg class="suit-emblem ${size}" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><use href="#${SUIT_EMBLEM[card.suit]}"></use></svg>`;
 
-      const corner = pos => `<span class="corner ${pos}"><span class="cr">${rank}</span><span class="cs">${sym}</span></span>`;
+      const corner = pos => `<span class="corner ${pos}"><span class="cr">${rank}</span><span class="cs">${emblem('corner')}</span></span>`;
       let center;
       if (rank === 'J' || rank === 'Q' || rank === 'K') {
-        const figureId = rank === 'J' ? 'face-jack-half' : rank === 'Q' ? 'face-queen-half' : 'face-king-half';
-        center = `<span class="face"><svg class="face-art" viewBox="0 0 100 260" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><use href="#${figureId}"></use><use href="#${figureId}" transform="rotate(180 50 130)"></use></svg></span>`;
-      } else if (rank === 'A') {
-        center = `<span class="ace">${sym}</span>`;
+        const figureId = rank === 'J' ? 'face-jack' : rank === 'Q' ? 'face-queen' : 'face-king';
+        center = `<span class="face"><svg class="face-art" viewBox="0 0 100 140" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><use href="#${figureId}"></use></svg></span>`;
       } else {
-        const n = rank === '10' ? 10 : Number(rank);
-        const layout = PIP_LAYOUTS[n] || [[50,50,false]];
-        const pips = layout.map(([x, y, flip]) => `<span class="pip${flip ? ' flip' : ''}" style="left:${x}%;top:${y}%">${sym}</span>`).join('');
-        center = `<span class="pips">${pips}</span>`;
+        // One large emblem for every rank, ace included, rather than counted
+        // pips: at the 40px cards a full hand forces, a ten-pip grid collapses
+        // into noise, while a single mark stays legible at any size. The rank
+        // is read from the corner index, as it is on the reference deck.
+        center = `<span class="ace">${emblem('center')}</span>`;
       }
 
       return `<div class="${classes.join(' ')}" ${attrs}${style}>${corner('tl')}<span class="card-face">${center}</span>${corner('br')}</div>`;
