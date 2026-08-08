@@ -98,9 +98,9 @@ tailscale funnel --bg --https=10000 4377
 tailscale funnel status
 ```
 
-Friends can use `[FUNNEL ADDRESS REDACTED]`. They do not need
-Tailscale accounts or the Tailscale client. WebSocket room traffic uses the
-same origin and is proxied automatically.
+Share the configured Funnel address privately with friends who need access.
+They do not need Tailscale accounts or the Tailscale client. WebSocket room
+traffic uses the same origin and is proxied automatically.
 
 Funnel must be authorized for this node by the tailnet policy/admin console.
 To remove only this endpoint without disturbing Thirteen, run
