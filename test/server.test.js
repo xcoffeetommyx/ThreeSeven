@@ -182,6 +182,61 @@ test('host advances a completed series round with scores and placements preserve
   }
 });
 
+test('online double-or-nothing choice is restricted to the guaranteed leader and carries into Round 4', async t => {
+  const matchEngine = new MatchEngine({ shuffleDeck: deck => deck.slice() });
+  const server = createThreeSevenServer({
+    host: '127.0.0.1', port: 0, matchEngine, botTurnDelayMs: 0
+  });
+  const address = await server.listen();
+  const origin = `http://127.0.0.1:${address.port}`;
+  t.after(() => server.close());
+
+  const hostSession = await postJson(`${origin}/api/rooms`, {
+    clientId: 'mercy_host_1', name: 'Leader'
+  });
+  const guestSession = await postJson(`${origin}/api/rooms/${hostSession.roomCode}/join`, {
+    clientId: 'mercy_guest_1', name: 'Guest'
+  });
+  const host = await openSocket(origin, hostSession, 'mercy_host_1');
+  const guest = await openSocket(origin, guestSession, 'mercy_guest_1');
+  t.after(() => host.socket.close());
+  t.after(() => guest.socket.close());
+  await waitFor(() => latest(host.messages, 'lobby') && latest(guest.messages, 'lobby'));
+  host.socket.send(JSON.stringify({ type: 'set_ready', ready: true }));
+  guest.socket.send(JSON.stringify({ type: 'set_ready', ready: true }));
+  await waitFor(() => latest(host.messages, 'lobby')?.you.ready && latest(guest.messages, 'lobby')?.you.ready);
+  host.socket.send(JSON.stringify({ type: 'start_match', doubleOrNothing: true }));
+  await waitFor(() => latest(host.messages, 'match_state'));
+  assert.equal(latest(host.messages, 'match_state').state.doubleOrNothingEnabled, true);
+
+  const room = server.roomStore.get(hostSession.roomCode);
+  room.match = matchEngine.createMatch(
+    room.players.map(player => ({ ...player, type: 'human' })),
+    {
+      round: 3,
+      carryScores: new Map([[1, 20], [2, 0]]),
+      carryPlacements: new Map([[1, [1, 1]], [2, [2, 2]]]),
+      doubleOrNothingEnabled: true
+    }
+  );
+  playRoundToEnd(matchEngine, room.match);
+  room.phase = room.match.phase;
+  server.roomStore.touch(room);
+  assert.equal(room.match.mercyOfferPending, true);
+
+  guest.socket.send(JSON.stringify({ type: 'mercy_choice', accept: true }));
+  await waitFor(() => latest(guest.messages, 'error')?.code === 'MERCY_LEADER_REQUIRED');
+  host.socket.send(JSON.stringify({ type: 'mercy_choice', accept: true }));
+  await waitFor(() => latest(host.messages, 'match_state')?.state.doubleOrNothing?.leaderSeat === 1);
+  const accepted = latest(host.messages, 'match_state').state;
+  assert.equal(accepted.mercyOfferPending, false);
+  assert.ok(accepted.doubleOrNothing.amount > 0);
+
+  host.socket.send(JSON.stringify({ type: 'next_round' }));
+  await waitFor(() => latest(host.messages, 'match_state')?.state.round === 4);
+  assert.deepEqual(latest(host.messages, 'match_state').state.doubleOrNothing, accepted.doubleOrNothing);
+});
+
 function playRoundToEnd(engine, match) {
   let actions = 0;
   while (!match.roundOver && actions < 2_000) {

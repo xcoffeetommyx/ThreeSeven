@@ -4,7 +4,7 @@ import rules from '../shared/rules.js';
 import { MatchEngine } from '../server/src/match-engine.js';
 import { RoomError } from '../server/src/room-store.js';
 
-const { getLegalMoves, makeDeck } = rules;
+const { SCORE_BY_PLACE, getLegalMoves, makeDeck } = rules;
 const human = (seat, name) => ({ seat, name });
 const identityShuffle = deck => deck.slice();
 const cardById = new Map(makeDeck().map(card => [card.id, card]));
@@ -203,6 +203,111 @@ test('carries scores and placement history and ends after Round 4', () => {
   assert.ok(match.winners.length >= 1);
   assert.ok(match.players.every(player => player.placementHistory.length === 4));
   assertRoomError(() => engine.createMatch(players, { round: 5 }), 'INVALID_ROUND');
+});
+
+test('ends after Round 3 when the leader is guaranteed to win', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const players = [human(1, 'Leader'), human(2, 'Two'), human(3, 'Three'), human(4, 'Four')];
+  const match = engine.createMatch(players, {
+    round: 3,
+    carryScores: new Map([[1, 20], [2, 3], [3, 2], [4, 1]]),
+    carryPlacements: new Map([[1, [1, 1]], [2, [2, 2]], [3, [3, 3]], [4, [4, 4]]])
+  });
+  playRoundToEnd(engine, match);
+
+  assert.equal(match.matchOver, true);
+  assert.equal(match.endedByMercy, true);
+  assert.equal(match.round, 3);
+  assert.deepEqual(match.winners, [1]);
+});
+
+test('offers and settles double or nothing for a guaranteed human leader', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const players = [human(1, 'Leader'), human(2, 'Two'), human(3, 'Three'), human(4, 'Four')];
+  const roundThree = engine.createMatch(players, {
+    round: 3,
+    carryScores: new Map([[1, 20], [2, 3], [3, 2], [4, 1]]),
+    carryPlacements: new Map([[1, [1, 1]], [2, [2, 2]], [3, [3, 3]], [4, [4, 4]]]),
+    doubleOrNothingEnabled: true
+  });
+  playRoundToEnd(engine, roundThree);
+
+  assert.equal(roundThree.matchOver, false);
+  assert.equal(roundThree.mercyOfferPending, true);
+  assert.equal(roundThree.mercyLeaderSeat, 1);
+  assertRoomError(() => engine.resolveMercyOffer(roundThree, 2, true), 'MERCY_LEADER_REQUIRED');
+  engine.resolveMercyOffer(roundThree, 1, true);
+  const wager = roundThree.doubleOrNothing;
+  assert.deepEqual(wager, { leaderSeat: 1, amount: roundThree.players[0].score });
+
+  const carriedScores = new Map(roundThree.players.map(player => [player.seat, player.score]));
+  const carriedPlacements = new Map(roundThree.players.map(player => [player.seat, player.placementHistory]));
+  const roundFour = engine.createMatch(players, {
+    round: 4,
+    carryScores: carriedScores,
+    carryPlacements: carriedPlacements,
+    doubleOrNothingEnabled: true,
+    doubleOrNothingWager: wager
+  });
+  playRoundToEnd(engine, roundFour);
+
+  const roundWinnerSeat = roundFour.placements[0];
+  const leader = roundFour.players.find(player => player.seat === 1);
+  const leaderPlace = roundFour.placements.indexOf(1);
+  const expectedLeader = carriedScores.get(1) + (SCORE_BY_PLACE[leaderPlace] || 0)
+    + (roundWinnerSeat === 1 ? wager.amount : -wager.amount);
+  assert.equal(leader.score, expectedLeader);
+  if (roundWinnerSeat !== 1) {
+    const winner = roundFour.players.find(player => player.seat === roundWinnerSeat);
+    assert.equal(winner.score, carriedScores.get(roundWinnerSeat) + SCORE_BY_PLACE[0] + wager.amount);
+  }
+  assert.equal(roundFour.matchOver, true);
+});
+
+test('a guaranteed leader can take the mercy-rule win instead of wagering', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([human(1, 'Leader'), human(2, 'Other')], {
+    round: 3,
+    carryScores: new Map([[1, 20], [2, 0]]),
+    carryPlacements: new Map([[1, [1, 1]], [2, [2, 2]]]),
+    doubleOrNothingEnabled: true
+  });
+  playRoundToEnd(engine, match);
+  engine.resolveMercyOffer(match, 1, false);
+
+  assert.equal(match.matchOver, true);
+  assert.equal(match.endedByMercy, true);
+  assert.deepEqual(match.winners, [1]);
+});
+
+test('double or nothing transfers a losing leader wager to the Round 4 winner', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([human(1, 'Leader'), human(2, 'Chaser')], {
+    round: 4,
+    carryScores: new Map([[1, 10], [2, 10]]),
+    carryPlacements: new Map([[1, [1, 1, 1]], [2, [2, 2, 2]]]),
+    doubleOrNothingWager: { leaderSeat: 1, amount: 10 }
+  });
+  playRoundToEnd(engine, match);
+
+  assert.deepEqual(match.placements, [2, 1]);
+  assert.equal(match.players.find(player => player.seat === 1).score, 3);
+  assert.equal(match.players.find(player => player.seat === 2).score, 24);
+});
+
+test('double or nothing awards a winning leader an equal bonus wager', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([human(1, 'Chaser'), human(2, 'Leader')], {
+    round: 4,
+    carryScores: new Map([[1, 10], [2, 10]]),
+    carryPlacements: new Map([[1, [2, 2, 2]], [2, [1, 1, 1]]]),
+    doubleOrNothingWager: { leaderSeat: 2, amount: 10 }
+  });
+  playRoundToEnd(engine, match);
+
+  assert.deepEqual(match.placements, [2, 1]);
+  assert.equal(match.players.find(player => player.seat === 2).score, 24);
+  assert.equal(match.players.find(player => player.seat === 1).score, 13);
 });
 
 test('a departing human can be replaced by a bot without losing the seat', () => {

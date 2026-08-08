@@ -14,7 +14,8 @@ const {
   canBeat,
   getLegalMoves,
   finalStandings,
-  finalWinners
+  finalWinners,
+  guaranteedWinnerAfterRound
 } = rules;
 
 const deck = makeDeck();
@@ -149,4 +150,25 @@ test('final standings use score, then counts of 1sts, 2nds, and 3rds', () => {
     { name: 'Y', score: 10, placementHistory: [4, 3, 2, 1] }
   ];
   assert.deepEqual(finalWinners(tied).map(player => player.name), ['X', 'Y']);
+});
+
+test('detects a guaranteed winner before the final round across every placement', () => {
+  const players = [
+    { name: 'Leader', score: 12, placementHistory: [1, 1, 1] },
+    { name: 'Second', score: 8, placementHistory: [2, 2, 2] },
+    { name: 'Third', score: 5, placementHistory: [3, 3, 3] },
+    { name: 'Fourth', score: 3, placementHistory: [4, 4, 4] }
+  ];
+  assert.equal(guaranteedWinnerAfterRound(players), players[0]);
+  assert.deepEqual(players[0].placementHistory, [1, 1, 1], 'projection must not mutate scores');
+});
+
+test('does not trigger mercy when points or final tie-breakers can change the winner', () => {
+  const catchable = [
+    { name: 'Leader', score: 11, placementHistory: [2, 2, 2] },
+    { name: 'Chaser', score: 9, placementHistory: [1, 3, 3] },
+    { name: 'Third', score: 6, placementHistory: [3, 1, 4] },
+    { name: 'Fourth', score: 4, placementHistory: [4, 4, 1] }
+  ];
+  assert.equal(guaranteedWinnerAfterRound(catchable), null);
 });

@@ -107,6 +107,13 @@ test('browser entry point renders Friends, Join, Rules, and Settings app screens
   assert.match(browser.app.innerHTML, /<h1 class="screen-title">Settings<\/h1>/);
   assert.ok(browser.actions.has('toggleSound'));
   assert.ok(browser.actions.has('toggleHaptics'));
+  assert.ok(browser.actions.has('toggleDoubleOrNothing'));
+  assert.match(browser.app.innerHTML, /Double or Nothing/);
+  browser.actions.get('toggleDoubleOrNothing').onclick({});
+  assert.equal(
+    JSON.parse(browser.storage.get('three-seven.settings.v1')).doubleOrNothing,
+    true
+  );
   assert.doesNotMatch(browser.app.innerHTML, /🔊|🔇|📳|📴/);
 });
 
@@ -245,6 +252,15 @@ test('browser entry point renders scored round and shared final standings sheets
   assert.match(browser.app.innerHTML, /class="network-results/);
   assert.match(browser.app.innerHTML, /Round 3 scored/);
   assert.match(browser.app.innerHTML, /class="next-round-preview"/);
+
+  sockets[0].onmessage({ data: JSON.stringify({
+    type: 'match_state',
+    hand: [],
+    state: { round: 3, roundOver: true, matchOver: false, mercyOfferPending: true, mercyLeaderSeat: 1, activeSeat: null, players, placements: [1, 2], currentLead: null, openingRequired: false, lastMoveText: 'Mercy decision', log: ['Ari clinched the match'] }
+  }) });
+  assert.match(browser.app.innerHTML, /Mercy rule decision/);
+  assert.ok(browser.actions.has('networkMercyAccept'));
+  assert.ok(browser.actions.has('networkMercyDecline'));
 
   sockets[0].onmessage({ data: JSON.stringify({
     type: 'match_state',

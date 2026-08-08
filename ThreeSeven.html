@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#080B14" />
-  <meta name="description" content="3s & 7s — a four-round climbing card game with rotating suit strength." />
+  <meta name="description" content="3s & 7s — a climbing card game with rotating suit strength and up to four rounds." />
   <title>3s & 7s</title>
 
   <link rel="manifest" href="/manifest.json" />
@@ -1397,6 +1397,10 @@
       grid-template-columns: 1fr 2fr;
     }
 
+    .action-bar.between-rounds.mercy-choice {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
     .action-btn {
       min-height: 48px;
       border-radius: 15px;
@@ -2232,7 +2236,8 @@
       roundStarterCard,
       cardLabel,
       finalStandings,
-      finalWinners
+      finalWinners,
+      guaranteedWinnerAfterRound
     } = globalThis.ThreeSevenRules;
     const STORAGE_KEY = 'three-seven.stats.v1';
     const SETTINGS_KEY = 'three-seven.settings.v1';
@@ -2289,9 +2294,13 @@
     function readSettings() {
       try {
         const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
-        return { sound: saved.sound !== false, haptics: saved.haptics !== false };
+        return {
+          sound: saved.sound !== false,
+          haptics: saved.haptics !== false,
+          doubleOrNothing: saved.doubleOrNothing === true
+        };
       } catch (_) {
-        return { sound: true, haptics: true };
+        return { sound: true, haptics: true, doubleOrNothing: false };
       }
     }
 
@@ -2765,7 +2774,7 @@
         showToast('Backend connection required before online matches can start.');
         return;
       }
-      sendMultiplayer('start_match');
+      sendMultiplayer('start_match', { doubleOrNothing: settings.doubleOrNothing });
     }
 
     function setRoomBotCount(count) {
@@ -3032,6 +3041,15 @@
         openingCardId,
         roundOver: false,
         matchOver: false,
+        endedByMercy: false,
+        mercyOfferPending: false,
+        mercyLeaderIndex: null,
+        doubleOrNothingEnabled: options.previousGame
+          ? options.previousGame.doubleOrNothingEnabled === true
+          : settings.doubleOrNothing === true,
+        doubleOrNothing: options.previousGame && options.previousGame.doubleOrNothing
+          ? { ...options.previousGame.doubleOrNothing }
+          : null,
         finalStandings: [],
         winners: [],
         lastMoveText: openingAvailable
@@ -3149,10 +3167,22 @@
         game.players[idx].score += SCORE_BY_PLACE[place - 1] || 0;
         game.players[idx].placementHistory.push(place);
       }
-      game.matchOver = game.round === TOTAL_ROUNDS;
-      if (game.matchOver) {
-        game.finalStandings = finalStandings(game.players);
-        game.winners = finalWinners(game.players);
+      const roundWinner = game.players[game.placements[0]];
+      if (game.round === TOTAL_ROUNDS && game.doubleOrNothing) {
+        settleLocalDoubleOrNothing(roundWinner);
+      }
+      if (game.round === TOTAL_ROUNDS) {
+        completeLocalMatch();
+      } else if (game.round === TOTAL_ROUNDS - 1) {
+        const guaranteed = guaranteedWinnerAfterRound(game.players);
+        if (guaranteed) {
+          game.mercyLeaderIndex = game.players.indexOf(guaranteed);
+          if (game.doubleOrNothingEnabled && guaranteed.type === 'human') {
+            game.mercyOfferPending = true;
+          } else {
+            completeLocalMatch(true);
+          }
+        }
       }
       stats.rounds += 1;
       if (game.mode === 'solo') {
@@ -3169,11 +3199,53 @@
       if (game.matchOver) {
         const names = game.winners.map(player => player.name);
         game.lastMoveText = names.length === 1
-          ? `${names[0]} wins 3s & 7s!`
+          ? `${names[0]} wins 3s & 7s${game.endedByMercy ? ' by the mercy rule' : ''}!`
           : `${names.join(' & ')} share the win!`;
       } else {
         game.lastMoveText = `${game.players[game.placements[0]].name} wins Round ${game.round}.`;
       }
+      render();
+    }
+
+    function completeLocalMatch(endedByMercy = false) {
+      game.matchOver = true;
+      game.endedByMercy = endedByMercy;
+      game.mercyOfferPending = false;
+      game.finalStandings = finalStandings(game.players);
+      game.winners = finalWinners(game.players);
+    }
+
+    function settleLocalDoubleOrNothing(roundWinner) {
+      const wager = game.doubleOrNothing;
+      const leader = game.players[wager.leaderIndex];
+      if (!leader || !Number.isFinite(wager.amount) || wager.amount < 0) return;
+      if (roundWinner === leader) {
+        leader.score += wager.amount;
+        game.log.unshift(`${leader.name} won double or nothing and gained ${wager.amount} points.`);
+      } else {
+        leader.score -= wager.amount;
+        roundWinner.score += wager.amount;
+        game.log.unshift(`${roundWinner.name} won ${wager.amount} points from ${leader.name}.`);
+      }
+    }
+
+    function acceptLocalMercyWager() {
+      if (!game || !game.mercyOfferPending) return;
+      const leader = game.players[game.mercyLeaderIndex];
+      if (!leader) return;
+      game.doubleOrNothing = { leaderIndex: game.mercyLeaderIndex, amount: leader.score };
+      game.mercyOfferPending = false;
+      startNextLocalRound();
+    }
+
+    function declineLocalMercyWager() {
+      if (!game || !game.mercyOfferPending) return;
+      completeLocalMatch(true);
+      const names = game.winners.map(player => player.name);
+      game.lastMoveText = names.length === 1
+        ? `${names[0]} wins 3s & 7s by the mercy rule!`
+        : `${names.join(' & ')} share the win!`;
+      modal = 'result';
       render();
     }
 
@@ -3548,7 +3620,7 @@
           </header>
 
           <section class="hero-action" aria-label="Solo match">
-            <div class="hero-copy"><span class="hero-kicker">Ready when you are</span><h1>Own the<br>high suit.</h1><p>Four fast rounds. One suit rises each deal.</p></div>
+            <div class="hero-copy"><span class="hero-kicker">Ready when you are</span><h1>Own the<br>high suit.</h1><p>Up to four fast rounds. One suit rises each deal.</p></div>
             <div class="floating-cards" aria-hidden="true"><span class="float-card back-card"></span><span class="float-card face-card"><b>7</b><i>♥</i></span></div>
             <button class="hero-button" data-action="start"><span>${uiIcon('play')}</span><span><strong>Solo Match</strong><small>Play three smart rivals</small></span></button>
           </section>
@@ -3721,7 +3793,7 @@
       return `
         <main class="screen menu-screen detail-screen lobby-screen">
           ${appBar('Room Lobby', 'leaveLobby')}
-          <section class="screen-intro"><span class="eyebrow">${multiplayer.isHost ? 'Host lobby' : 'Guest lobby'}</span><p class="menu-copy">Share the code, ready your seat, then start the four-round match.</p></section>
+          <section class="screen-intro"><span class="eyebrow">${multiplayer.isHost ? 'Host lobby' : 'Guest lobby'}</span><p class="menu-copy">Share the code, ready your seat, then start the match.</p></section>
 
           <section class="menu-card">
             <div class="setup-grid">
@@ -3754,7 +3826,7 @@
               </button>
               <button class="menu-button primary" data-action="startNetworkMatch" ${canStart ? '' : 'disabled'}>
                 <div class="menu-icon">${uiIcon('play')}</div>
-                <div class="menu-text"><strong>Start Match</strong><span>${canStart ? `Deal among ${playerCount} players · four rounds` : 'Host needs 2+ ready players'}</span></div>
+                <div class="menu-text"><strong>Start Match</strong><span>${canStart ? `Deal among ${playerCount} players · up to four rounds` : 'Host needs 2+ ready players'}</span></div>
                 <div class="menu-tag ${canStart ? '' : 'muted'}">Start</div>
               </button></div>
             </div>
@@ -3910,9 +3982,13 @@
           </section>
 
           ${roundOver ? `
-          <nav class="action-bar between-rounds">
+          <nav class="action-bar between-rounds${state && state.mercyOfferPending && state.mercyLeaderSeat === multiplayer.seat ? ' mercy-choice' : ''}">
             <button class="action-btn" data-action="leaveLobby">Leave</button>
-            ${state && state.matchOver
+            ${state && state.mercyOfferPending
+              ? state.mercyLeaderSeat === multiplayer.seat
+                ? `<button class="action-btn" data-action="networkMercyDecline" ${actionLock ? 'disabled' : ''}>Take the Win</button><button class="action-btn play" data-action="networkMercyAccept" ${actionLock ? 'disabled' : ''}>Double or Nothing</button>`
+                : `<button class="action-btn" disabled>Waiting for the leader…</button>`
+              : state && state.matchOver
               ? `<button class="action-btn" disabled>Match complete</button>`
               : multiplayer.isHost
               ? `<button class="action-btn play" data-action="nextRound" ${actionLock ? 'disabled' : ''}>Next Round</button>`
@@ -3938,13 +4014,19 @@
           const p = players.find(player => player.seat === seat) || { name: `Seat ${seat}`, score: 0, placementHistory: [] };
           return `<div class="result-row ${winners.has(seat) ? 'winner' : ''}"><span class="placement-mark">${winners.has(seat) ? uiIcon('crown') : i + 1}</span><strong>${escapeHtml(p.name)}<small>${(p.placementHistory || []).map(ordinal).join(' · ')}</small></strong><span class="score-delta">${p.score}<small>total</small></span></div>`;
         }).join('');
-        return `<section class="network-results${flourish && wasWin ? ' round-end' : ''}"><span class="eyebrow">Final standings</span><div class="result-list">${rows}</div></section>`;
+        const finalCopy = state.endedByMercy
+          ? '<p>The match ended after Round 3 because the leader could no longer be caught.</p>'
+          : '';
+        return `<section class="network-results${flourish && wasWin ? ' round-end' : ''}"><span class="eyebrow">Final standings</span>${finalCopy}<div class="result-list">${rows}</div></section>`;
       }
       const rows = (state.placements || []).map((seat, i) => {
         const p = players.find(player => player.seat === seat) || { name: `Seat ${seat}`, score: 0 };
         return resultRow(i, p.name, SCORE_BY_PLACE[i] || 0, flourish, p.score);
       }).join('');
-      return `<section class="network-results${flourish && wasWin ? ' round-end' : ''}"><span class="eyebrow">Round ${state.round} scored</span><div class="result-list">${rows}</div>${state.round < 4 ? `<div class="next-round-preview"><span>Next round</span>${suitHierarchy(state.round + 1)}</div>` : ''}</section>`;
+      const mercyCopy = state.mercyOfferPending
+        ? `<p>${state.mercyLeaderSeat === multiplayer.seat ? 'You have clinched the match. Take the win or risk all current points on Round 4.' : 'The guaranteed leader is choosing whether to risk their points on Round 4.'}</p>`
+        : '';
+      return `<section class="network-results${flourish && wasWin ? ' round-end' : ''}"><span class="eyebrow">${state.mercyOfferPending ? 'Mercy rule decision' : `Round ${state.round} scored`}</span>${mercyCopy}<div class="result-list">${rows}</div>${state.round < 4 && !state.mercyOfferPending ? `<div class="next-round-preview"><span>Next round</span>${suitHierarchy(state.round + 1)}</div>` : ''}</section>`;
     }
 
     // The single-place-index-0 result row gets the winner treatment.
@@ -4047,6 +4129,8 @@
               ${ruleRow('Responses', 'Except for bombs, use the same play type; rank first, then the relevant high suit')}
               ${ruleRow('Passing', 'Draw exactly 1 card from the stock, then sit out until the pile clears')}
               ${ruleRow('Scoring', 'Each round: 1st 4, 2nd 3, 3rd 2, 4th 1')}
+              ${ruleRow('Mercy rule', 'After Round 3, the match ends if one player is guaranteed the final win')}
+              ${ruleRow('Double or nothing', 'Optional house rule: a guaranteed leader may risk all current points to play Round 4')}
               ${ruleRow('Final ties', 'Most 1sts, then 2nds, then 3rds; otherwise shared')}
             </div>
             <button class="menu-button primary" data-action="start" style="margin-top:10px;">
@@ -4063,7 +4147,7 @@
       return `
         <main class="screen menu-screen detail-screen">
           ${appBar('Settings')}
-          <section class="screen-intro"><p class="menu-copy">Sound and haptics apply to solo, hot seat, and online play.</p></section>
+          <section class="screen-intro"><p class="menu-copy">Device preferences and optional house rules apply to new matches.</p></section>
           <section class="menu-card">
             <div class="menu-actions">
               <button class="menu-button ${settings.sound ? 'primary' : ''}" data-action="toggleSound">
@@ -4075,6 +4159,11 @@
                 <div class="menu-icon">${uiIcon('vibration')}</div>
                 <div class="menu-text"><strong>Haptics</strong><span>Vibration feedback on supported devices</span></div>
                 <div class="menu-tag ${settings.haptics ? '' : 'muted'}">${settings.haptics ? 'On' : 'Off'}</div>
+              </button>
+              <button class="menu-button ${settings.doubleOrNothing ? 'primary' : ''}" data-action="toggleDoubleOrNothing">
+                <div class="menu-icon">${uiIcon('trophy')}</div>
+                <div class="menu-text"><strong>Double or Nothing</strong><span>Let a guaranteed leader risk their points and play Round 4</span></div>
+                <div class="menu-tag ${settings.doubleOrNothing ? '' : 'muted'}">${settings.doubleOrNothing ? 'On' : 'Off'}</div>
               </button>
             </div>
           </section>
@@ -4258,11 +4347,27 @@
           ? (soloWon ? 'You went out first.' : `${escapeHtml(winner.name)} took the round.`)
           : `${escapeHtml(winner.name)} went out first.`);
       const copy = game.matchOver
-        ? 'All four rounds are complete. Final ties use 1st-place finishes, then 2nds, then 3rds.'
+        ? (game.endedByMercy
+          ? 'The leader was mathematically guaranteed the win, so the mercy rule ended the match before Round 4.'
+          : 'All four rounds are complete. Final ties use 1st-place finishes, then 2nds, then 3rds.')
         : `Round ${game.round} complete. The suit order rotates for the next deal.`;
       const finalRows = game.matchOver
         ? game.finalStandings.map((player, i) => `<div class="result-row ${game.winners.includes(player) ? 'winner' : ''}"><span class="placement-mark">${game.winners.includes(player) ? uiIcon('crown') : i + 1}</span><strong>${escapeHtml(player.name)}<small>${player.placementHistory.map(ordinal).join(' · ')}</small></strong><span class="score-delta">${player.score}<small>total</small></span></div>`).join('')
         : rows;
+      if (game.mercyOfferPending) {
+        const leader = game.players[game.mercyLeaderIndex];
+        return `<div class="modal-backdrop"><section class="modal result-sheet final-sheet">
+          <div class="sheet-handle" aria-hidden="true"></div><div class="eyebrow">Mercy rule · house option</div>
+          <h2>${escapeHtml(leader.name)} has clinched the match.</h2>
+          <p>Round 4 cannot change the winner. Take the guaranteed win now, or wager all ${leader.score} current points on double or nothing.</p>
+          <div class="result-list">${rows}</div>
+          <div class="modal-actions">
+            <button class="action-btn" data-action="declineMercyWager">Take the Win</button>
+            <button class="action-btn play" data-action="acceptMercyWager">Double or Nothing</button>
+          </div>
+          <div class="small-note">Win Round 4 to gain ${leader.score} points. Lose it and the Round 4 winner receives those ${leader.score} points.</div>
+        </section></div>`;
+      }
       return `<div class="modal-backdrop"><section class="modal result-sheet${game.matchOver ? ' final-sheet' : ''}${flourish && wasWin ? ' round-end' : ''}">
         <div class="sheet-handle" aria-hidden="true"></div><div class="eyebrow">${game.matchOver ? 'Final standings' : `Round ${game.round} scored`}</div>
         <h2>${title}</h2>
@@ -4436,6 +4541,14 @@
         render();
         return;
       }
+      if (action === 'toggleDoubleOrNothing') {
+        settings.doubleOrNothing = !settings.doubleOrNothing;
+        saveSettings();
+        render();
+        return;
+      }
+      if (action === 'acceptMercyWager') return acceptLocalMercyWager();
+      if (action === 'declineMercyWager') return declineLocalMercyWager();
       if (action === 'menu') { clearTimeout(botTimer); closeMultiplayerSocket(); networkGame = null; screen = 'menu'; modal = null; game = null; selected.clear(); render(); return; }
       if (action === 'confirmMenu') { modal = 'exit'; render(); return; }
       if (action === 'closeModal') { modal = null; render(); maybeBotTurn(); return; }
@@ -4446,6 +4559,8 @@
         if (action === 'networkHint') return networkHintMove();
         if (action === 'networkPass') return networkPassMove();
         if (action === 'networkPlay') return networkPlayMove();
+        if (action === 'networkMercyAccept') return networkMercyChoice(true);
+        if (action === 'networkMercyDecline') return networkMercyChoice(false);
         if (action === 'nextRound') return networkNextRound();
         return;
       }
@@ -4630,6 +4745,15 @@
       // The fresh match_state that comes back clears actionLock and re-renders,
       // as it does for every other action.
       if (!sendMultiplayer('next_round')) actionLock = false;
+      render();
+    }
+
+    function networkMercyChoice(accept) {
+      if (actionLock) return;
+      const state = getNetworkState();
+      if (!state || !state.mercyOfferPending || state.mercyLeaderSeat !== multiplayer.seat) return;
+      actionLock = true;
+      if (!sendMultiplayer('mercy_choice', { accept: accept === true })) actionLock = false;
       render();
     }
 

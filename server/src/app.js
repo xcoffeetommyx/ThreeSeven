@@ -366,7 +366,9 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
     if (!room.players.every(candidate => candidate.connected && candidate.ready)) {
       throw new RoomError('Every player must be connected and ready.', 'PLAYERS_NOT_READY', 409);
     }
-    const match = matchEngine.createMatch(matchPlayers);
+    const match = matchEngine.createMatch(matchPlayers, {
+      doubleOrNothingEnabled: message.doubleOrNothing === true
+    });
     room.match = match;
     room.phase = match.phase;
     roomStore.touch(room);
@@ -384,6 +386,9 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
     }
     if (room.match.matchOver || room.match.round >= 4) {
       throw new RoomError('This four-round match is complete.', 'MATCH_COMPLETE', 409);
+    }
+    if (room.match.mercyOfferPending) {
+      throw new RoomError('The guaranteed leader must choose before Round 4.', 'MERCY_DECISION_REQUIRED', 409);
     }
     if (room.match.players.length < 2) {
       throw new RoomError('At least two players are required.', 'PLAYERS_REQUIRED', 409);
@@ -411,13 +416,23 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
     const match = matchEngine.createMatch(roundPlayers, {
       carryScores,
       carryPlacements,
-      round: (room.match.round || 1) + 1
+      round: (room.match.round || 1) + 1,
+      doubleOrNothingEnabled: room.match.doubleOrNothingEnabled === true,
+      doubleOrNothingWager: room.match.doubleOrNothing
     });
     room.match = match;
     room.phase = match.phase;
     roomStore.touch(room);
     broadcastMatch(matchEngine, room);
     scheduleBotTurns(room);
+    return;
+  }
+
+  if (message.type === 'mercy_choice') {
+    matchEngine.resolveMercyOffer(room.match, player.seat, message.accept === true);
+    room.phase = room.match.phase;
+    roomStore.touch(room);
+    broadcastMatch(matchEngine, room);
     return;
   }
 

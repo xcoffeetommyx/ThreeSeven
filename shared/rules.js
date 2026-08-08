@@ -292,12 +292,46 @@
     return standings.filter(player => compareFinalPlayers(player, standings[0]) === 0);
   }
 
+  function guaranteedWinnerAfterRound(players) {
+    if (!Array.isArray(players) || players.length < 2 || players.length > SCORE_BY_PLACE.length) {
+      return null;
+    }
+    const indexes = players.map((_, index) => index);
+    let guaranteedIndex = null;
+    for (const placement of permutations(indexes)) {
+      const projected = players.map((player, index) => ({
+        ...player,
+        mercyIndex: index,
+        placementHistory: (player.placementHistory || []).slice()
+      }));
+      placement.forEach((playerIndex, placeIndex) => {
+        projected[playerIndex].score += SCORE_BY_PLACE[placeIndex] || 0;
+        projected[playerIndex].placementHistory.push(placeIndex + 1);
+      });
+      const winners = finalWinners(projected);
+      if (winners.length !== 1) return null;
+      if (guaranteedIndex === null) guaranteedIndex = winners[0].mercyIndex;
+      else if (guaranteedIndex !== winners[0].mercyIndex) return null;
+    }
+    return guaranteedIndex === null ? null : players[guaranteedIndex];
+  }
+
+  function permutations(values) {
+    if (values.length <= 1) return [values.slice()];
+    const results = [];
+    values.forEach((value, index) => {
+      const rest = values.slice(0, index).concat(values.slice(index + 1));
+      for (const suffix of permutations(rest)) results.push([value, ...suffix]);
+    });
+    return results;
+  }
+
   return Object.freeze({
     RANKS, SUITS, SUIT_SYMBOL, SUIT_NAME, SUIT_ORDERS, ROUND_STARTERS,
     SCORE_BY_PLACE, TOTAL_ROUNDS, STARTING_HAND_SIZE, normalizeRound, suitOrder, suitValue,
     roundStarterCard, cardValue, cardLabel, cardLong, makeDeck, shuffle,
     sortCards, comboStrength, detectCombo, canBeat, comboDescription,
     comboShort, getAllCombos, getLegalMoves, moveCost, compareFinalPlayers,
-    finalStandings, finalWinners
+    finalStandings, finalWinners, guaranteedWinnerAfterRound
   });
 });

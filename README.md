@@ -7,7 +7,8 @@ Tailscale/Funnel endpoint.
 
 ## Game rules
 
-A match is exactly four rounds. The full 52-card deck is dealt among the
+A match is scheduled for four rounds, with the mercy rule able to end it after
+Round 3. The full 52-card deck is dealt among the
 players seated; no Jokers are used. Players finish a round in the order they
 empty their hands and score 4, 3, 2, or 1 point for 1st through 4th place.
 
@@ -38,9 +39,17 @@ player.
 | 4 | Clubs, Diamonds, Hearts, Spades | 7♣ |
 
 The holder of the listed 7 leads, and their opening play must contain that
-card. After Round 4, total points determine the winner. A tie is broken by most
-1st-place finishes, then most 2nds, then most 3rds. A complete remaining tie is
-shared.
+card. After Round 3, the mercy rule ends the match immediately when one player
+is guaranteed to remain the sole winner across every possible Round 4 result.
+Otherwise, total points after Round 4 determine the winner. A tie is broken by
+most 1st-place finishes, then most 2nds, then most 3rds. A complete remaining
+tie is shared.
+
+The optional Double or Nothing house rule can be enabled in Settings before a
+match. When mercy would apply, the guaranteed leader may take the win or wager
+all points earned through Round 3 and play Round 4. Winning Round 4 earns an
+equal number of bonus points; losing transfers the wager to that round's
+winner. Normal Round 4 placement points are still awarded.
 
 ## Play modes
 
@@ -50,7 +59,7 @@ shared.
 - Friends: one to four authenticated browser clients in a private room-code
   lobby. The host may select zero to three CPU seats within the four-player
   limit. The server owns shuffling, hands, turn validation, placements, score,
-  reconnect credentials, and four-round progression.
+  reconnect credentials, and mercy-aware round progression.
 
 ## Run locally
 
