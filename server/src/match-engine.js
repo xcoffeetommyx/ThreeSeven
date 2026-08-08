@@ -17,7 +17,8 @@ const {
   roundStarterCard,
   STARTING_HAND_SIZE,
   finalStandings,
-  finalWinners
+  finalWinners,
+  guaranteedWinnerAfterRound
 } = rules;
 
 const TABLE_SIZE = 4;
@@ -29,7 +30,13 @@ export class MatchEngine {
   // `carryScores` seeds each seat's running total and `round` continues the
   // count, so a room can play a series of rounds whose points accumulate
   // rather than resetting on every deal. Absent, this is round 1 from zero.
-  createMatch(roomPlayers, { carryScores = null, carryPlacements = null, round = 1 } = {}) {
+  createMatch(roomPlayers, {
+    carryScores = null,
+    carryPlacements = null,
+    round = 1,
+    doubleOrNothingEnabled = false,
+    doubleOrNothingWager = null
+  } = {}) {
     if (!Array.isArray(roomPlayers) || roomPlayers.length < 2 || roomPlayers.length > TABLE_SIZE) {
       throw new RoomError('A match requires two to four players.', 'INVALID_PLAYER_COUNT');
     }
@@ -93,6 +100,11 @@ export class MatchEngine {
       placements: [],
       roundOver: false,
       matchOver: false,
+      endedByMercy: false,
+      mercyOfferPending: false,
+      mercyLeaderSeat: null,
+      doubleOrNothingEnabled: doubleOrNothingEnabled === true,
+      doubleOrNothing: normalizeWager(doubleOrNothingWager, players),
       finalStandings: [],
       winners: [],
       lastMoveText: openingAvailable
@@ -226,7 +238,31 @@ export class MatchEngine {
     player.style = 'steady';
     player.name = `${player.name} · Bot`;
     match.log.unshift(`${player.name} took over the disconnected seat.`);
+    if (match.mercyOfferPending && match.mercyLeaderSeat === player.seat) {
+      completeMatch(match, true);
+      match.log.unshift(match.lastMoveText);
+    }
     return true;
+  }
+
+  resolveMercyOffer(match, seat, accept) {
+    if (!match || !match.roundOver || !match.mercyOfferPending) {
+      throw new RoomError('No double-or-nothing decision is pending.', 'MERCY_OFFER_NOT_PENDING', 409);
+    }
+    const leader = getPlayer(match, match.mercyLeaderSeat);
+    if (!leader || leader.seat !== Number(seat)) {
+      throw new RoomError('Only the guaranteed leader can make this decision.', 'MERCY_LEADER_REQUIRED', 403);
+    }
+    match.mercyOfferPending = false;
+    if (accept === true) {
+      match.doubleOrNothing = { leaderSeat: leader.seat, amount: leader.score };
+      match.lastMoveText = `${leader.name} called double or nothing. Round 4 will decide it.`;
+      match.log.unshift(match.lastMoveText);
+      return match;
+    }
+    completeMatch(match, true);
+    match.log.unshift(match.lastMoveText);
+    return match;
   }
 
   viewFor(match, seat, connections = new Map()) {
@@ -274,6 +310,11 @@ export class MatchEngine {
         placements: match.placements.slice(),
         roundOver: match.roundOver,
         matchOver: match.matchOver,
+        endedByMercy: match.endedByMercy === true,
+        mercyOfferPending: match.mercyOfferPending === true,
+        mercyLeaderSeat: match.mercyLeaderSeat,
+        doubleOrNothingEnabled: match.doubleOrNothingEnabled === true,
+        doubleOrNothing: match.doubleOrNothing ? { ...match.doubleOrNothing } : null,
         finalStandings: match.finalStandings.slice(),
         winners: match.winners.slice(),
         lastMoveText: match.lastMoveText,
@@ -384,19 +425,63 @@ function finishRound(match) {
     player.placementHistory.push(index + 1);
   }
   const winner = getPlayer(match, match.placements[0]);
-  match.matchOver = match.round === TOTAL_ROUNDS;
-  if (match.matchOver) {
-    const standings = finalStandings(match.players);
-    match.finalStandings = standings.map(player => player.seat);
-    match.winners = finalWinners(match.players).map(player => player.seat);
-    const names = match.winners.map(seat => getPlayer(match, seat).name);
-    match.lastMoveText = names.length === 1
-      ? `${names[0]} wins 3s & 7s!`
-      : `${names.join(' & ')} share the win!`;
+  if (match.round === TOTAL_ROUNDS && match.doubleOrNothing) {
+    settleDoubleOrNothing(match, winner);
+  }
+  if (match.round === TOTAL_ROUNDS) {
+    completeMatch(match);
+  } else if (match.round === TOTAL_ROUNDS - 1) {
+    const guaranteed = guaranteedWinnerAfterRound(match.players);
+    if (guaranteed) {
+      match.mercyLeaderSeat = guaranteed.seat;
+      if (match.doubleOrNothingEnabled && guaranteed.type === 'human') {
+        match.mercyOfferPending = true;
+        match.lastMoveText = `${guaranteed.name} has clinched the match and may call double or nothing.`;
+      } else {
+        completeMatch(match, true);
+      }
+    } else {
+      match.lastMoveText = `${winner.name} wins Round ${match.round}.`;
+    }
   } else {
     match.lastMoveText = `${winner.name} wins Round ${match.round}.`;
   }
   match.log.unshift(match.lastMoveText);
+}
+
+function completeMatch(match, endedByMercy = false) {
+  match.matchOver = true;
+  match.endedByMercy = endedByMercy;
+  match.mercyOfferPending = false;
+  const standings = finalStandings(match.players);
+  match.finalStandings = standings.map(player => player.seat);
+  match.winners = finalWinners(match.players).map(player => player.seat);
+  const names = match.winners.map(seat => getPlayer(match, seat).name);
+  match.lastMoveText = names.length === 1
+    ? `${names[0]} wins 3s & 7s${endedByMercy ? ' by the mercy rule' : ''}!`
+    : `${names.join(' & ')} share the win!`;
+}
+
+function settleDoubleOrNothing(match, roundWinner) {
+  const wager = match.doubleOrNothing;
+  const leader = getPlayer(match, wager.leaderSeat);
+  if (!leader || !Number.isFinite(wager.amount) || wager.amount < 0) return;
+  if (roundWinner.seat === leader.seat) {
+    leader.score += wager.amount;
+    match.log.unshift(`${leader.name} won double or nothing and gained ${wager.amount} points.`);
+  } else {
+    leader.score -= wager.amount;
+    roundWinner.score += wager.amount;
+    match.log.unshift(`${roundWinner.name} won ${wager.amount} points from ${leader.name}.`);
+  }
+}
+
+function normalizeWager(wager, players) {
+  if (!wager || !Number.isInteger(wager.leaderSeat) || !Number.isFinite(wager.amount) || wager.amount < 0) {
+    return null;
+  }
+  if (!players.some(player => player.seat === wager.leaderSeat)) return null;
+  return { leaderSeat: wager.leaderSeat, amount: wager.amount };
 }
 
 function allPassedExceptLead(match) {
