@@ -4,110 +4,219 @@ import rules from '../shared/rules.js';
 import { MatchEngine } from '../server/src/match-engine.js';
 import { RoomError } from '../server/src/room-store.js';
 
-const { getLegalMoves } = rules;
+const { getLegalMoves, makeDeck } = rules;
 const human = (seat, name) => ({ seat, name });
 const identityShuffle = deck => deck.slice();
+const cardById = new Map(makeDeck().map(card => [card.id, card]));
 
-test('deals a four-seat table and fills open seats with server bots', () => {
+test('deals seven cards each and keeps the remainder as a draw stock', () => {
   const engine = new MatchEngine({ shuffleDeck: identityShuffle });
-  const match = engine.createMatch([
-    human(1, 'Host'),
-    human(2, 'Guest')
-  ]);
+  const two = engine.createMatch([human(1, 'One'), human(2, 'Two')]);
+  assert.equal(two.players.length, 2);
+  assert.deepEqual(two.players.map(player => player.hand.length), [7, 7]);
+  assert.equal(two.drawPile.length, 38);
 
-  assert.equal(match.players.length, 4);
-  assert.deepEqual(match.players.map(player => player.type), ['human', 'human', 'bot', 'bot']);
-  assert.ok(match.players.every(player => player.hand.length === 13));
-  assert.equal(match.activeSeat, 1);
-  assert.equal(match.openingRequired, true);
-  assert.ok(match.players[0].hand.some(card => card.id === '3S'));
+  const three = engine.createMatch([human(1, 'One'), human(2, 'Two'), human(3, 'Three')]);
+  assert.equal(three.players.length, 3);
+  assert.deepEqual(three.players.map(player => player.hand.length), [7, 7, 7]);
+  assert.equal(three.drawPile.length, 31);
+
+  const four = engine.createMatch([
+    human(1, 'One'), human(2, 'Two'), human(3, 'Three'), human(4, 'Four')
+  ]);
+  assert.deepEqual(four.players.map(player => player.hand.length), [7, 7, 7, 7]);
+  assert.equal(four.drawPile.length, 24);
+  assert.equal(four.players.some(player => player.type === 'bot'), false);
 });
 
-test('private projections contain only the requesting human hand', () => {
+test('rotates suit order and required seven opener across four rounds', () => {
   const engine = new MatchEngine({ shuffleDeck: identityShuffle });
-  const match = engine.createMatch([
-    human(1, 'Host'),
-    human(2, 'Guest')
-  ]);
-  const view = engine.viewFor(match, 1, new Map([[1, true], [2, true]]));
-  const serialized = JSON.stringify(view);
-  const guestCardIds = match.players[1].hand.map(card => card.id);
-
-  assert.equal(view.hand.length, 13);
-  assert.ok(view.hand.every(card => card.suit === 'S'));
-  assert.ok(view.state.players.every(player => !Object.hasOwn(player, 'hand')));
-  for (const cardId of guestCardIds) {
-    assert.equal(serialized.includes(`"${cardId}"`), false, `Leaked guest card ${cardId}`);
+  const players = [human(1, 'One'), human(2, 'Two'), human(3, 'Three'), human(4, 'Four')];
+  const expected = [
+    { round: 1, card: '7S', seat: 1, suits: ['S', 'C', 'D', 'H'] },
+    { round: 2, card: '7H', seat: 4, suits: ['H', 'S', 'C', 'D'] },
+    { round: 3, card: '7D', seat: 3, suits: ['D', 'H', 'S', 'C'] },
+    { round: 4, card: '7C', seat: 2, suits: ['C', 'D', 'H', 'S'] }
+  ];
+  for (const entry of expected) {
+    const match = engine.createMatch(players, { round: entry.round });
+    assert.equal(match.openingCardId, entry.card);
+    assert.equal(match.activeSeat, entry.seat);
+    assert.deepEqual(match.suitOrder, entry.suits);
+    assert.equal(match.openingRequired, true);
   }
 });
 
-test('rejects out-of-turn, unowned, invalid-opening, and open-pile pass actions', () => {
+test('uses the player left of the rotating dealer when the opening seven is in stock', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const players = [human(1, 'One'), human(2, 'Two')];
+  const expected = [
+    { round: 1, dealer: 2, active: 1 },
+    { round: 2, dealer: 1, active: 2 },
+    { round: 3, dealer: 2, active: 1 },
+    { round: 4, dealer: 1, active: 2 }
+  ];
+  for (const entry of expected) {
+    const match = engine.createMatch(players, { round: entry.round });
+    assert.equal(match.dealerSeat, entry.dealer);
+    assert.equal(match.activeSeat, entry.active);
+    assert.equal(match.openingAvailable, false);
+    assert.equal(match.openingRequired, false);
+    assert.match(match.lastMoveText, /left of dealer/);
+  }
+});
+
+test('turn order follows actual players when lobby seat numbers have gaps', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([human(1, 'One'), human(3, 'Three')]);
+  engine.play(match, 1, [match.players[0].hand[0].id]);
+  assert.equal(match.activeSeat, 3);
+  const handBeforePass = match.players[1].hand.length;
+  engine.pass(match, 3);
+  assert.equal(match.players[1].hand.length, handBeforePass + 1);
+  assert.equal(match.drawPile.length, 37);
+  assert.equal(match.activeSeat, 1);
+  assert.equal(match.currentLead, null);
+});
+
+test('enforces turn ownership, required opening seven, and open-pile play', () => {
   const engine = new MatchEngine({ shuffleDeck: identityShuffle });
   const match = engine.createMatch([
-    human(1, 'One'),
-    human(2, 'Two'),
-    human(3, 'Three'),
-    human(4, 'Four')
+    human(1, 'One'), human(2, 'Two'), human(3, 'Three'), human(4, 'Four')
   ]);
 
-  assertRoomError(() => engine.play(match, 2, ['3C']), 'NOT_YOUR_TURN');
-  assertRoomError(() => engine.play(match, 1, ['3C']), 'CARD_NOT_OWNED');
-  assertRoomError(() => engine.play(match, 1, ['4S']), 'OPENING_CARD_REQUIRED');
+  assertRoomError(() => engine.play(match, 2, ['7C']), 'NOT_YOUR_TURN');
+  assertRoomError(() => engine.play(match, 1, ['7C']), 'CARD_NOT_OWNED');
+  assertRoomError(() => engine.play(match, 1, ['8S']), 'OPENING_CARD_REQUIRED');
   assertRoomError(() => engine.pass(match, 1), 'CANNOT_PASS_OPEN_PILE');
 
-  engine.play(match, 1, ['3S']);
+  engine.play(match, 1, ['7S']);
   assert.equal(match.openingRequired, false);
   assert.equal(match.activeSeat, 2);
-  assert.equal(match.currentLead.cards[0].id, '3S');
+  assert.equal(match.currentLead.cards[0].id, '7S');
 });
 
-test('runs consecutive bot turns until control returns to a human', () => {
+test('authoritative play accepts a same-rank triple', () => {
   const engine = new MatchEngine({ shuffleDeck: identityShuffle });
-  const match = engine.createMatch([
-    human(1, 'Host'),
-    human(2, 'Guest')
-  ]);
+  const match = engine.createMatch([human(1, 'One'), human(2, 'Two')]);
+  const player = match.players.find(candidate => candidate.seat === 1);
+  player.hand = ['8S', '8C', '8D', 'AS'].map(id => cardById.get(id));
+  match.activeSeat = player.seat;
+  match.openingRequired = false;
 
-  engine.play(match, 1, ['3S']);
-  engine.play(match, 2, ['3C']);
-  assert.equal(match.players.find(player => player.seat === match.activeSeat).type, 'bot');
+  engine.play(match, player.seat, ['8S', '8C', '8D']);
 
-  engine.runBots(match);
-
-  assert.ok(match.roundOver ||
-    match.players.find(player => player.seat === match.activeSeat).type === 'human');
-  assert.ok(match.log.some(entry => entry.startsWith('Linh:') || entry.startsWith('Bao:')));
+  assert.equal(match.currentLead.combo.type, 'triple');
+  assert.deepEqual(match.currentLead.cards.map(card => card.id), ['8S', '8C', '8D']);
+  assert.match(match.lastMoveText, /Triple 8s/);
 });
 
-test('voluntary mid-match departure converts the human seat to a bot', () => {
+test('private views expose only the requesting player hand', () => {
   const engine = new MatchEngine({ shuffleDeck: identityShuffle });
-  const match = engine.createMatch([
-    human(1, 'Host'),
-    human(2, 'Leaving Player')
-  ]);
+  const match = engine.createMatch([human(1, 'Host'), human(2, 'Guest')]);
+  const view = engine.viewFor(match, 1, new Map([[1, true], [2, true]]));
+  const serialized = JSON.stringify(view);
 
+  assert.equal(view.hand.length, 7);
+  assert.equal(view.state.drawCount, 38);
+  assert.equal(Object.hasOwn(view.state, 'drawPile'), false);
+  assert.ok(view.state.players.every(player => !Object.hasOwn(player, 'hand')));
+  for (const card of match.players[1].hand) {
+    assert.equal(serialized.includes(`"${card.id}"`), false, `Leaked guest card ${card.id}`);
+  }
+  for (const card of match.drawPile) {
+    if (card.id === match.openingCardId) continue; // the round's designated opener is public metadata
+    assert.equal(serialized.includes(`"${card.id}"`), false, `Leaked stock card ${card.id}`);
+  }
+});
+
+test('completes deterministic rounds with correct placement scoring', () => {
+  for (const count of [2, 3, 4]) {
+    const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+    const match = engine.createMatch(
+      Array.from({ length: count }, (_, index) => human(index + 1, `P${index + 1}`))
+    );
+    playRoundToEnd(engine, match);
+    assert.equal(match.roundOver, true);
+    assert.equal(match.placements.length, count);
+    assert.equal(new Set(match.placements).size, count);
+    assert.deepEqual(
+      match.placements.map(seat => match.players.find(player => player.seat === seat).score),
+      [4, 3, 2, 1].slice(0, count)
+    );
+  }
+});
+
+test('carries scores and placement history and ends after Round 4', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const players = [human(1, 'One'), human(2, 'Two')];
+  const match = engine.createMatch(players, {
+    round: 4,
+    carryScores: new Map([[1, 10], [2, 11]]),
+    carryPlacements: new Map([[1, [1, 2, 2]], [2, [2, 1, 1]]])
+  });
+  playRoundToEnd(engine, match);
+
+  assert.equal(match.matchOver, true);
+  assert.equal(match.finalStandings.length, 2);
+  assert.ok(match.winners.length >= 1);
+  assert.ok(match.players.every(player => player.placementHistory.length === 4));
+  assertRoomError(() => engine.createMatch(players, { round: 5 }), 'INVALID_ROUND');
+});
+
+test('a departing human can be replaced by a bot without losing the seat', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([human(1, 'Host'), human(2, 'Leaving')]);
   assert.equal(engine.replaceWithBot(match, 2), true);
   const replacement = match.players.find(player => player.seat === 2);
   assert.equal(replacement.type, 'bot');
-  assert.equal(replacement.style, 'steady');
-  assert.match(replacement.name, /Leaving Player · Bot/);
-  assert.equal(replacement.hand.length, 13);
+  assert.match(replacement.name, /Leaving · Bot/);
+  assert.equal(replacement.hand.length, 7);
 });
 
-test('can complete a deterministic authoritative round and assign every placement', () => {
+test('last actions remain public while unplayed hands stay private', () => {
   const engine = new MatchEngine({ shuffleDeck: identityShuffle });
-  const match = engine.createMatch([
-    human(1, 'One'),
-    human(2, 'Two'),
-    human(3, 'Three'),
-    human(4, 'Four')
-  ]);
+  const match = engine.createMatch([human(1, 'Host'), human(2, 'Guest')]);
+  const leadId = match.players[0].hand[0].id;
+  engine.play(match, 1, [leadId]);
+  engine.pass(match, 2);
 
+  const view = engine.viewFor(match, 1, new Map([[1, true], [2, true]]));
+  const seatOne = view.state.players.find(player => player.seat === 1);
+  const seatTwo = view.state.players.find(player => player.seat === 2);
+  assert.deepEqual(seatOne.lastPlay.cards.map(card => card.id), [leadId]);
+  assert.equal(seatTwo.lastPlay.kind, 'pass');
+  assert.equal(match.players[1].hand.length, 8);
+  assert.equal(view.state.drawCount, 37);
+
+  const serialized = JSON.stringify(view);
+  for (const card of match.players[1].hand) {
+    assert.equal(serialized.includes(`"${card.id}"`), false, `Leaked guest card ${card.id}`);
+  }
+});
+
+test('an empty stock still permits a required pass without changing the hand', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([human(1, 'Host'), human(2, 'Guest')]);
+  engine.play(match, 1, [match.players[0].hand[0].id]);
+  match.drawPile = [];
+  const before = match.players[1].hand.map(card => card.id);
+  engine.pass(match, 2);
+  assert.deepEqual(match.players[1].hand.map(card => card.id), before);
+  assert.ok(match.log.some(entry => /stock empty/.test(entry)));
+});
+
+function playRoundToEnd(engine, match) {
   let actions = 0;
-  while (!match.roundOver && actions < 500) {
+  while (!match.roundOver && actions < 2_000) {
     const player = match.players.find(candidate => candidate.seat === match.activeSeat);
     const currentCombo = match.currentLead && match.currentLead.combo;
-    const moves = getLegalMoves(player.hand, currentCombo, match.openingRequired);
+    const moves = getLegalMoves(
+      player.hand,
+      currentCombo,
+      match.openingRequired ? match.openingCardId : null,
+      match.round
+    );
     if (moves.length) {
       const move = moves.find(candidate => candidate.count === player.hand.length) || moves[0];
       engine.play(match, player.seat, move.cards.map(card => card.id));
@@ -116,88 +225,9 @@ test('can complete a deterministic authoritative round and assign every placemen
     }
     actions += 1;
   }
-
-  assert.equal(match.roundOver, true);
-  assert.equal(match.phase, 'complete');
-  assert.equal(match.placements.length, 4);
-  assert.equal(new Set(match.placements).size, 4);
-  assert.deepEqual(
-    match.placements.map(seat => match.players.find(player => player.seat === seat).score),
-    [3, 1, 0, -2]
-  );
-  assert.ok(actions < 500);
-});
-
-test('carries running scores into a new round so a series accumulates', () => {
-  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
-  const roomPlayers = [human(1, 'Host'), human(2, 'Guest')];
-
-  const fresh = engine.createMatch(roomPlayers);
-  assert.deepEqual(fresh.players.map(player => player.score), [0, 0, 0, 0]);
-
-  const carried = engine.createMatch(roomPlayers, {
-    carryScores: new Map([[1, 3], [2, -2], [3, 1], [4, 0]])
-  });
-  assert.deepEqual(carried.players.map(player => player.score), [3, -2, 1, 0]);
-
-  // A fresh deal, not a resumed one: full hands and no placements yet.
-  assert.ok(carried.players.every(player => player.hand.length === 13));
-  assert.equal(carried.roundOver, false);
-  assert.deepEqual(carried.placements, []);
-
-  // Round points add on top of what was carried rather than replacing it.
-  const seatOne = carried.players.find(player => player.seat === 1);
-  seatOne.score += 3;
-  assert.equal(seatOne.score, 6);
-
-  // A plain object works as well as a Map, and unknown seats fall back to 0.
-  const partial = engine.createMatch(roomPlayers, { carryScores: { 1: 5 } });
-  assert.deepEqual(partial.players.map(player => player.score), [5, 0, 0, 0]);
-});
-
-test('records the last action per seat so collapsed bot turns stay visible', () => {
-  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
-  const match = engine.createMatch([human(1, 'Host'), human(2, 'Guest')]);
-
-  // Nothing has happened yet.
-  assert.ok(match.players.every(player => player.lastPlay === null));
-
-  engine.play(match, 1, ['3S']);
-  const host = match.players.find(player => player.seat === 1);
-  assert.equal(host.lastPlay.kind, 'play');
-  assert.deepEqual(host.lastPlay.cards.map(card => card.id), ['3S']);
-  assert.ok(typeof host.lastPlay.label === 'string' && host.lastPlay.label.length);
-
-  engine.pass(match, 2);
-  const guest = match.players.find(player => player.seat === 2);
-  assert.equal(guest.lastPlay.kind, 'pass');
-  assert.deepEqual(guest.lastPlay.cards, []);
-
-  // The host's own record is untouched by the guest acting, which is the whole
-  // point: several turns can resolve between two broadcasts.
-  assert.deepEqual(host.lastPlay.cards.map(card => card.id), ['3S']);
-
-  // It reaches clients, and carries only cards that are already on the table.
-  const view = engine.viewFor(match, 1, new Map([[1, true], [2, true]]));
-  const seatOne = view.state.players.find(player => player.seat === 1);
-  const seatTwo = view.state.players.find(player => player.seat === 2);
-  assert.deepEqual(seatOne.lastPlay.cards.map(card => card.id), ['3S']);
-  assert.equal(seatTwo.lastPlay.kind, 'pass');
-
-  // Privacy still holds: no unplayed card of another seat appears anywhere.
-  const serialized = JSON.stringify(view);
-  for (const card of match.players[1].hand) {
-    assert.equal(serialized.includes(`"${card.id}"`), false, `Leaked guest card ${card.id}`);
-  }
-
-  // The projection is a copy -- mutating it cannot corrupt match state.
-  seatOne.lastPlay.cards[0].rank = 'TAMPERED';
-  assert.equal(host.lastPlay.cards[0].rank, '3');
-});
+  assert.ok(actions < 2_000, 'round should terminate');
+}
 
 function assertRoomError(action, code) {
-  assert.throws(
-    action,
-    error => error instanceof RoomError && error.code === code
-  );
+  assert.throws(action, error => error instanceof RoomError && error.code === code);
 }

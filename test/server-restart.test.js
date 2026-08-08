@@ -4,14 +4,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { createThirteenServer } from '../server/src/app.js';
+import { createThreeSevenServer } from '../server/src/app.js';
 import { MatchEngine } from '../server/src/match-engine.js';
 import { RoomStore } from '../server/src/room-store.js';
 import { SnapshotStore } from '../server/src/snapshot-store.js';
 
 test('an in-progress match survives a graceful restart against the same database file', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'thirteen-restart-'));
-  const dbFile = join(dir, 'thirteen.sqlite3');
+  const dir = await mkdtemp(join(tmpdir(), 'three-seven-restart-'));
+  const dbFile = join(dir, 'three-seven.sqlite3');
   let secondServer = null;
   let recoveredSocket = null;
   t.after(async () => {
@@ -23,7 +23,7 @@ test('an in-progress match survives a graceful restart against the same database
   const firstSnapshotStore = new SnapshotStore({ file: dbFile });
   const firstRoomStore = new RoomStore({ snapshotStore: firstSnapshotStore });
   const matchEngine = new MatchEngine({ shuffleDeck: deck => deck.slice() });
-  const firstServer = createThirteenServer({
+  const firstServer = createThreeSevenServer({
     host: '127.0.0.1',
     port: 0,
     roomStore: firstRoomStore,
@@ -60,9 +60,10 @@ test('an in-progress match survives a graceful restart against the same database
   host.socket.send(JSON.stringify({ type: 'start_match' }));
   await waitFor(() => host.messages.some(message => message.type === 'match_state'));
 
-  host.socket.send(JSON.stringify({ type: 'play', cardIds: ['3S'] }));
+  const leadId = latest(host.messages, 'match_state').hand[0].id;
+  host.socket.send(JSON.stringify({ type: 'play', cardIds: [leadId] }));
   await waitFor(() =>
-    latest(host.messages, 'match_state')?.state.currentLead?.cards[0].id === '3S'
+    latest(host.messages, 'match_state')?.state.currentLead?.cards[0].id === leadId
   );
   const guestHandBeforeRestart = latest(guest.messages, 'match_state').hand.map(card => card.id);
 
@@ -71,7 +72,7 @@ test('an in-progress match survives a graceful restart against the same database
   const secondSnapshotStore = new SnapshotStore({ file: dbFile });
   const restoredRooms = secondSnapshotStore.loadAll();
   const secondRoomStore = new RoomStore({ snapshotStore: secondSnapshotStore, restoredRooms });
-  secondServer = createThirteenServer({
+  secondServer = createThreeSevenServer({
     host: '127.0.0.1',
     port: 0,
     roomStore: secondRoomStore,
@@ -84,7 +85,8 @@ test('an in-progress match survives a graceful restart against the same database
 
   const restoredRoom = secondRoomStore.get(hostSession.roomCode);
   assert.equal(restoredRoom.phase, 'playing');
-  assert.equal(restoredRoom.match.currentLead.cards[0].id, '3S');
+  assert.equal(restoredRoom.match.currentLead.cards[0].id, leadId);
+  assert.equal(restoredRoom.match.drawPile.length, 38);
   assert.ok(restoredRoom.players.every(player => player.connected === false));
 
   const recoveredGuestSession = await postJson(
@@ -98,7 +100,8 @@ test('an in-progress match survives a graceful restart against the same database
   const recoveredView = latest(recoveredGuest.messages, 'match_state');
   assert.deepEqual(recoveredView.hand.map(card => card.id), guestHandBeforeRestart);
   assert.equal(recoveredView.state.activeSeat, recoveredGuestSession.seat);
-  assert.equal(recoveredView.state.currentLead.cards[0].id, '3S');
+  assert.equal(recoveredView.state.currentLead.cards[0].id, leadId);
+  assert.equal(recoveredView.state.drawCount, 38);
 });
 
 async function postJson(url, body) {

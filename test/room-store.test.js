@@ -39,6 +39,39 @@ test('joins seats in order and refuses a fifth player', () => {
   );
 });
 
+test('host configures zero to three CPU seats and joining humans reduce capacity', () => {
+  const store = new RoomStore();
+  const host = store.create({ clientId: 'client_cpu_host', name: 'Host' });
+
+  store.setBotCount(host.room, host.player, 3);
+  let lobby = store.publicLobby(host.room, host.player);
+  assert.equal(lobby.botCount, 3);
+  assert.equal(lobby.maxBotCount, 3);
+  assert.deepEqual(lobby.seats.map(seat => seat.bot || false), [false, true, true, true]);
+  assert.ok(lobby.seats.slice(1).every(seat => seat.ready && seat.connected));
+  assert.deepEqual(
+    store.playersForMatch(host.room).map(player => player.type),
+    ['human', 'bot', 'bot', 'bot']
+  );
+
+  const guest = store.join(host.room.code, { clientId: 'client_cpu_guest', name: 'Guest' });
+  lobby = store.publicLobby(host.room, host.player);
+  assert.equal(lobby.botCount, 2);
+  assert.equal(lobby.maxBotCount, 2);
+  assert.deepEqual(lobby.seats.map(seat => seat.bot || false), [false, false, true, true]);
+  assert.throws(
+    () => store.setBotCount(host.room, guest.player, 1),
+    error => error instanceof RoomError && error.code === 'HOST_REQUIRED'
+  );
+  assert.throws(
+    () => store.setBotCount(host.room, host.player, 3),
+    error => error instanceof RoomError && error.code === 'INVALID_BOT_COUNT'
+  );
+
+  store.setBotCount(host.room, host.player, 0);
+  assert.equal(store.publicLobby(host.room, host.player).botCount, 0);
+});
+
 test('authenticates a room session with both client id and token', () => {
   const store = new RoomStore();
   const session = store.create({ clientId: 'client_auth_123', name: 'Host' });

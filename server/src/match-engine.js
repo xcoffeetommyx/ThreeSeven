@@ -4,6 +4,7 @@ import { RoomError } from './room-store.js';
 
 const {
   SCORE_BY_PLACE,
+  TOTAL_ROUNDS,
   makeDeck,
   sortCards,
   detectCombo,
@@ -11,16 +12,15 @@ const {
   comboDescription,
   comboShort,
   getLegalMoves,
-  moveCost
+  moveCost,
+  suitOrder,
+  roundStarterCard,
+  STARTING_HAND_SIZE,
+  finalStandings,
+  finalWinners
 } = rules;
 
 const TABLE_SIZE = 4;
-const BOT_PROFILES = Object.freeze([
-  Object.freeze({ name: 'Linh', avatar: 'LN', style: 'steady' }),
-  Object.freeze({ name: 'Bao', avatar: 'BA', style: 'pressure' }),
-  Object.freeze({ name: 'Mai', avatar: 'MI', style: 'patient' })
-]);
-
 export class MatchEngine {
   constructor({ shuffleDeck = secureShuffle } = {}) {
     this.shuffleDeck = shuffleDeck;
@@ -29,15 +29,23 @@ export class MatchEngine {
   // `carryScores` seeds each seat's running total and `round` continues the
   // count, so a room can play a series of rounds whose points accumulate
   // rather than resetting on every deal. Absent, this is round 1 from zero.
-  createMatch(roomPlayers, { carryScores = null, round = 1 } = {}) {
+  createMatch(roomPlayers, { carryScores = null, carryPlacements = null, round = 1 } = {}) {
     if (!Array.isArray(roomPlayers) || roomPlayers.length < 2 || roomPlayers.length > TABLE_SIZE) {
       throw new RoomError('A match requires two to four players.', 'INVALID_PLAYER_COUNT');
+    }
+    if (!Number.isInteger(round) || round < 1 || round > TOTAL_ROUNDS) {
+      throw new RoomError(`A match has exactly ${TOTAL_ROUNDS} rounds.`, 'INVALID_ROUND');
     }
 
     const scoreForSeat = seat => {
       if (!carryScores) return 0;
       const carried = carryScores instanceof Map ? carryScores.get(seat) : carryScores[seat];
       return Number.isFinite(carried) ? carried : 0;
+    };
+    const placementsForSeat = seat => {
+      if (!carryPlacements) return [];
+      const carried = carryPlacements instanceof Map ? carryPlacements.get(seat) : carryPlacements[seat];
+      return Array.isArray(carried) ? carried.slice() : [];
     };
 
     const players = roomPlayers
@@ -47,52 +55,52 @@ export class MatchEngine {
         seat: player.seat,
         name: player.name,
         avatar: initialsForName(player.name, `P${player.seat}`),
-        type: 'human',
-        style: 'human',
-        score: scoreForSeat(player.seat)
+        type: player.type === 'bot' ? 'bot' : 'human',
+        style: player.style || (player.type === 'bot' ? 'steady' : 'human'),
+        score: scoreForSeat(player.seat),
+        placementHistory: placementsForSeat(player.seat)
       }));
-
-    const usedBotNames = new Set(players.map(player => player.name));
-    for (let seat = 1; seat <= TABLE_SIZE; seat += 1) {
-      if (players.some(player => player.seat === seat)) continue;
-      const profile = BOT_PROFILES.find(bot => !usedBotNames.has(bot.name)) ||
-        BOT_PROFILES[(seat - 1) % BOT_PROFILES.length];
-      usedBotNames.add(profile.name);
-      players.push(createMatchPlayer({
-        seat,
-        name: profile.name,
-        avatar: profile.avatar,
-        type: 'bot',
-        style: profile.style,
-        score: scoreForSeat(seat)
-      }));
-    }
     players.sort((a, b) => a.seat - b.seat);
 
     const deck = this.shuffleDeck(makeDeck());
     validateDeck(deck);
-    for (let index = 0; index < deck.length; index += 1) {
-      players[index % TABLE_SIZE].hand.push(deck[index]);
+    const dealtCardCount = players.length * STARTING_HAND_SIZE;
+    for (let index = 0; index < dealtCardCount; index += 1) {
+      players[index % players.length].hand.push(deck[index]);
     }
-    for (const player of players) player.hand = sortCards(player.hand, 'rank');
+    for (const player of players) player.hand = sortCards(player.hand, 'rank', round);
 
-    const starter = players.find(player => player.hand.some(card => card.id === '3S'));
-    if (!starter) {
-      throw new RoomError('The shuffled deck did not contain 3♠.', 'INVALID_DECK', 500);
-    }
+    const openingCardId = roundStarterCard(round);
+    const starter = players.find(player => player.hand.some(card => card.id === openingCardId));
+    const dealerIndex = (round - 2 + players.length) % players.length;
+    const dealer = players[dealerIndex];
+    const fallbackStarter = players[(dealerIndex + 1) % players.length];
+    const activeStarter = starter || fallbackStarter;
+    const openingAvailable = Boolean(starter);
 
     return {
       round,
       phase: 'playing',
       players,
-      activeSeat: starter.seat,
+      activeSeat: activeStarter.seat,
+      dealerSeat: dealer.seat,
+      drawPile: deck.slice(dealtCardCount),
       currentLead: null,
-      openingRequired: true,
-      openingCardId: '3S',
+      openingRequired: openingAvailable,
+      openingAvailable,
+      openingCardId,
+      suitOrder: suitOrder(round),
       placements: [],
       roundOver: false,
-      lastMoveText: 'Opening lead must include 3♠.',
-      log: [`${starter.name} has 3♠ and leads first.`]
+      matchOver: false,
+      finalStandings: [],
+      winners: [],
+      lastMoveText: openingAvailable
+        ? `Opening lead must include ${cardText(openingCardId)}.`
+        : `${activeStarter.name}, left of dealer, leads any combo.`,
+      log: [openingAvailable
+        ? `${activeStarter.name} has ${cardText(openingCardId)} and leads first.`
+        : `${cardText(openingCardId)} is in the stock. ${activeStarter.name}, left of ${dealer.name}, leads first.`]
     };
   }
 
@@ -112,10 +120,13 @@ export class MatchEngine {
       throw new RoomError('One or more selected cards are not in your hand.', 'CARD_NOT_OWNED');
     }
 
-    const combo = detectCombo(cards);
+    const combo = detectCombo(cards, match.round);
     if (!combo) throw new RoomError('Those cards are not a legal combination.', 'INVALID_COMBO');
     if (match.openingRequired && !ids.has(match.openingCardId)) {
-      throw new RoomError('The opening play must include 3♠.', 'OPENING_CARD_REQUIRED');
+      throw new RoomError(
+        `The opening play must include ${cardText(match.openingCardId)}.`,
+        'OPENING_CARD_REQUIRED'
+      );
     }
     if (!canBeat(combo, match.currentLead && match.currentLead.combo)) {
       throw new RoomError(
@@ -132,7 +143,7 @@ export class MatchEngine {
     match.currentLead = {
       playerSeat: player.seat,
       playerName: player.name,
-      cards: sortCards(cards, 'rank'),
+      cards: sortCards(cards, 'rank', match.round),
       combo
     };
     match.openingRequired = false;
@@ -155,10 +166,13 @@ export class MatchEngine {
       throw new RoomError('You control an open pile and must play.', 'CANNOT_PASS_OPEN_PILE');
     }
 
+    const drawnCard = drawCard(match, player);
     player.passed = true;
     player.lastPlay = { kind: 'pass', label: 'Passed', cards: [] };
-    match.lastMoveText = `${player.name} passed.`;
-    match.log.unshift(`${player.name}: Pass`);
+    match.lastMoveText = drawnCard
+      ? `${player.name} passed and drew a card.`
+      : `${player.name} passed; the stock is empty.`;
+    match.log.unshift(drawnCard ? `${player.name}: Pass · drew 1` : `${player.name}: Pass · stock empty`);
 
     if (allPassedExceptLead(match)) {
       clearPileAndLead(match);
@@ -180,7 +194,12 @@ export class MatchEngine {
     if (!player || player.type !== 'bot') return false;
 
     const currentCombo = match.currentLead && match.currentLead.combo;
-    const legalMoves = getLegalMoves(player.hand, currentCombo, match.openingRequired);
+    const legalMoves = getLegalMoves(
+      player.hand,
+      currentCombo,
+      match.openingRequired ? match.openingCardId : null,
+      match.round
+    );
     const move = chooseBotMove(player, legalMoves, Boolean(currentCombo));
     if (move) this.play(match, player.seat, move.cards.map(card => card.id));
     else this.pass(match, player.seat);
@@ -221,8 +240,13 @@ export class MatchEngine {
       state: {
         phase: match.phase,
         round: match.round,
+        totalRounds: TOTAL_ROUNDS,
+        suitOrder: match.suitOrder.slice(),
         activeSeat: match.activeSeat,
+        dealerSeat: match.dealerSeat,
+        drawCount: Array.isArray(match.drawPile) ? match.drawPile.length : 0,
         openingRequired: match.openingRequired,
+        openingAvailable: match.openingAvailable !== false,
         openingCardId: match.openingCardId,
         currentLead: publicLead(match.currentLead),
         players: match.players.map(player => ({
@@ -244,10 +268,14 @@ export class MatchEngine {
               }
             : null,
           score: player.score,
+          placementHistory: player.placementHistory.slice(),
           connected: player.type === 'bot' ? true : connections.get(player.seat) === true
         })),
         placements: match.placements.slice(),
         roundOver: match.roundOver,
+        matchOver: match.matchOver,
+        finalStandings: match.finalStandings.slice(),
+        winners: match.winners.slice(),
         lastMoveText: match.lastMoveText,
         log: match.log.slice(0, 18)
       },
@@ -265,7 +293,7 @@ export function secureShuffle(deck) {
   return shuffled;
 }
 
-function createMatchPlayer({ seat, name, avatar, type, style, score = 0 }) {
+function createMatchPlayer({ seat, name, avatar, type, style, score = 0, placementHistory = [] }) {
   return {
     seat,
     name,
@@ -281,7 +309,8 @@ function createMatchPlayer({ seat, name, avatar, type, style, score = 0 }) {
     // resolved into it, so without recording this per seat the intermediate
     // turns are unrecoverable and only the final pile is ever visible.
     lastPlay: null,
-    score
+    score,
+    placementHistory
   };
 }
 
@@ -315,6 +344,14 @@ function resetPassedFlags(match) {
   for (const player of match.players) player.passed = false;
 }
 
+function drawCard(match, player) {
+  if (!Array.isArray(match.drawPile) || match.drawPile.length === 0) return null;
+  const card = match.drawPile.shift();
+  player.hand.push(card);
+  player.hand = sortCards(player.hand, 'rank', match.round);
+  return card;
+}
+
 function placePlayer(match, player) {
   if (player.finished) return;
   player.finished = true;
@@ -344,9 +381,21 @@ function finishRound(match) {
   for (let index = 0; index < match.placements.length; index += 1) {
     const player = getPlayer(match, match.placements[index]);
     player.score += SCORE_BY_PLACE[index] || 0;
+    player.placementHistory.push(index + 1);
   }
   const winner = getPlayer(match, match.placements[0]);
-  match.lastMoveText = `${winner.name} wins the round.`;
+  match.matchOver = match.round === TOTAL_ROUNDS;
+  if (match.matchOver) {
+    const standings = finalStandings(match.players);
+    match.finalStandings = standings.map(player => player.seat);
+    match.winners = finalWinners(match.players).map(player => player.seat);
+    const names = match.winners.map(seat => getPlayer(match, seat).name);
+    match.lastMoveText = names.length === 1
+      ? `${names[0]} wins 3s & 7s!`
+      : `${names.join(' & ')} share the win!`;
+  } else {
+    match.lastMoveText = `${winner.name} wins Round ${match.round}.`;
+  }
   match.log.unshift(match.lastMoveText);
 }
 
@@ -360,18 +409,20 @@ function allPassedExceptLead(match) {
 
 function nextResponderAfter(match, fromSeat) {
   const leadSeat = match.currentLead && match.currentLead.playerSeat;
+  const fromIndex = match.players.findIndex(player => player.seat === Number(fromSeat));
+  if (fromIndex < 0) return null;
   for (let step = 1; step <= match.players.length; step += 1) {
-    const seat = ((fromSeat - 1 + step) % match.players.length) + 1;
-    const player = getPlayer(match, seat);
+    const player = match.players[(fromIndex + step) % match.players.length];
     if (!player.finished && !player.passed && player.seat !== leadSeat) return player;
   }
   return null;
 }
 
 function nextActiveAfter(match, fromSeat) {
+  const fromIndex = match.players.findIndex(player => player.seat === Number(fromSeat));
+  if (fromIndex < 0) return null;
   for (let step = 1; step <= match.players.length; step += 1) {
-    const seat = ((fromSeat - 1 + step) % match.players.length) + 1;
-    const player = getPlayer(match, seat);
+    const player = match.players[(fromIndex + step) % match.players.length];
     if (!player.finished) return player;
   }
   return null;
@@ -437,4 +488,9 @@ function ordinal(place) {
   if (place === 2) return '2nd';
   if (place === 3) return '3rd';
   return `${place}th`;
+}
+
+function cardText(cardId) {
+  const suit = { S: '♠', C: '♣', D: '♦', H: '♥' }[String(cardId).slice(-1)] || '';
+  return `${String(cardId).slice(0, -1)}${suit}`;
 }

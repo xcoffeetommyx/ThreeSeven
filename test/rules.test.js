@@ -4,135 +4,112 @@ import rules from '../shared/rules.js';
 
 const {
   RANKS,
-  SUITS,
-  cardValue,
+  SCORE_BY_PLACE,
+  SUIT_ORDERS,
+  ROUND_STARTERS,
+  STARTING_HAND_SIZE,
   makeDeck,
-  shuffle,
   sortCards,
   detectCombo,
   canBeat,
-  comboDescription,
-  comboShort,
-  getLegalMoves
+  getLegalMoves,
+  finalStandings,
+  finalWinners
 } = rules;
 
 const deck = makeDeck();
 const byId = new Map(deck.map(card => [card.id, card]));
-const cards = (...ids) => ids.map(id => {
-  const card = byId.get(id);
-  assert.ok(card, `Unknown fixture card ${id}`);
-  return card;
-});
-const combo = (...ids) => detectCombo(cards(...ids));
+const cards = (...ids) => ids.map(id => byId.get(id));
+const combo = (round, ...ids) => detectCombo(cards(...ids), round);
 
-test('builds one canonical 52-card deck in rank and suit order', () => {
+test('builds the standard deck with 2 low and ace high', () => {
+  assert.equal(STARTING_HAND_SIZE, 7);
   assert.equal(deck.length, 52);
   assert.equal(new Set(deck.map(card => card.id)).size, 52);
-  assert.deepEqual(RANKS, ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2']);
-  assert.deepEqual(SUITS, ['S', 'C', 'D', 'H']);
-  assert.deepEqual(deck.slice(0, 4).map(card => card.id), ['3S', '3C', '3D', '3H']);
-  assert.deepEqual(deck.slice(-4).map(card => card.id), ['2S', '2C', '2D', '2H']);
-  assert.ok(cardValue(byId.get('2H')) > cardValue(byId.get('AS')));
+  assert.deepEqual(RANKS, ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']);
+  assert.deepEqual(deck.slice(0, 4).map(card => card.id), ['2S', '2C', '2D', '2H']);
+  assert.deepEqual(deck.slice(-4).map(card => card.id), ['AS', 'AC', 'AD', 'AH']);
 });
 
-test('shuffles a copy without changing the supplied deck', () => {
-  const originalIds = deck.map(card => card.id);
-  const shuffled = shuffle(deck, () => 0);
-
-  assert.notEqual(shuffled, deck);
-  assert.deepEqual(deck.map(card => card.id), originalIds);
-  assert.deepEqual(shuffled.map(card => card.id).sort(), originalIds.slice().sort());
-  assert.notDeepEqual(shuffled.map(card => card.id), originalIds);
+test('defines all four rotating suit orders and required opening sevens', () => {
+  assert.deepEqual(SUIT_ORDERS, [
+    ['S', 'C', 'D', 'H'],
+    ['H', 'S', 'C', 'D'],
+    ['D', 'H', 'S', 'C'],
+    ['C', 'D', 'H', 'S']
+  ]);
+  assert.deepEqual(ROUND_STARTERS, ['7S', '7H', '7D', '7C']);
+  assert.deepEqual(SCORE_BY_PLACE, [4, 3, 2, 1]);
 });
 
-test('sorts by rank, suit, and repeated-rank groups', () => {
-  const hand = cards('5H', '3D', '5S', '4C', '3S', '5C');
-
-  assert.deepEqual(
-    sortCards(hand, 'rank').map(card => card.id),
-    ['3S', '3D', '4C', '5S', '5C', '5H']
-  );
-  assert.deepEqual(
-    sortCards(hand, 'suit').map(card => card.id),
-    ['3S', '5S', '4C', '5C', '3D', '5H']
-  );
-  assert.deepEqual(
-    sortCards(hand, 'combo').map(card => card.id),
-    ['5S', '5C', '5H', '3S', '3D', '4C']
-  );
+test('sorts equal ranks using the active round suit order', () => {
+  const hand = cards('7H', '2C', '7S', '7D', '7C');
+  assert.deepEqual(sortCards(hand, 'rank', 1).map(card => card.id), ['2C', '7S', '7C', '7D', '7H']);
+  assert.deepEqual(sortCards(hand, 'rank', 2).map(card => card.id), ['2C', '7H', '7S', '7C', '7D']);
+  assert.deepEqual(sortCards(hand, 'rank', 4).map(card => card.id), ['2C', '7C', '7D', '7H', '7S']);
 });
 
-test('recognizes singles, pairs, triples, and four of a kind', () => {
-  assert.equal(combo('3S').type, 'single');
-  assert.equal(combo('4S', '4H').type, 'pair');
-  assert.equal(combo('5S', '5C', '5D').type, 'triple');
+test('recognizes singles, same-rank pairs and triples, and exact 3-card straights', () => {
+  assert.equal(combo(1, '2S').type, 'single');
+  assert.equal(combo(1, '9S', '9H').type, 'pair');
+  assert.equal(combo(1, '4S', '4C', '4D').type, 'triple');
+  assert.equal(combo(1, '5S', '6D', '7C').type, 'straight');
+  assert.equal(combo(1, 'QS', 'KH', 'AC').type, 'straight');
 
-  const four = combo('6S', '6C', '6D', '6H');
-  assert.equal(four.type, 'four');
-  assert.equal(four.bomb, true);
-  assert.equal(comboDescription(four), 'Four 6s');
-  assert.equal(comboShort(four), 'Bomb 6');
+  assert.equal(combo(1, '4S', '5H'), null, 'no 2-card straight');
+  assert.equal(combo(1, '4S', '5H', '6C', '7D'), null, 'no 4-card straight');
+  assert.equal(combo(1, 'KS', 'AH', '2C'), null, 'ace never wraps');
 });
 
-test('recognizes straights but excludes 2 and duplicate ranks', () => {
-  const straight = combo('3S', '4H', '5C');
-  assert.equal(straight.type, 'straight');
-  assert.equal(straight.count, 3);
-  assert.equal(straight.highRank, byId.get('5C').rankValue);
-  assert.equal(straight.highSuit, 1);
+test('compares rank before suit and rotates equal-rank suit strength', () => {
+  assert.equal(canBeat(combo(1, '6S'), combo(1, '5H')), true);
+  assert.equal(canBeat(combo(1, '8H'), combo(1, '8S')), true);
+  assert.equal(canBeat(combo(2, '8H'), combo(2, '8S')), false);
+  assert.equal(canBeat(combo(2, '8D'), combo(2, '8C')), true);
 
-  assert.equal(combo('QS', 'KH', 'AC').type, 'straight');
-  assert.equal(combo('KS', 'AH', '2C'), null);
-  assert.equal(combo('3S', '3H', '4C'), null);
-  assert.equal(combo('3S', '5H', '6C'), null);
+  assert.equal(canBeat(combo(1, '10S', '10H'), combo(1, '9C', '9D')), true);
+  assert.equal(canBeat(combo(1, '10S', '10C'), combo(1, '10S', '10H')), false);
+  assert.equal(canBeat(combo(1, '10S', '10C', '10D'), combo(1, '9S', '9D', '9H')), true);
+  assert.equal(canBeat(combo(1, '10S', '10C', '10D'), combo(1, '10S', '10C', '10H')), false);
 });
 
-test('recognizes consecutive-pair runs and excludes 2', () => {
-  const threePairs = combo('3S', '3H', '4C', '4D', '5S', '5C');
-  assert.equal(threePairs.type, 'pairSeq');
-  assert.equal(threePairs.pairCount, 3);
-  assert.equal(threePairs.bomb, true);
-
-  assert.equal(combo('AS', 'AH', '2S', '2H', 'KS', 'KH'), null);
-  assert.equal(combo('3S', '3H', '5C', '5D', '6S', '6C'), null);
+test('generates every same-rank triple as a legal move', () => {
+  const hand = cards('8S', '8C', '8D', '8H', 'AS');
+  const triples = getLegalMoves(hand, null, null, 1).filter(move => move.type === 'triple');
+  assert.equal(triples.length, 4);
+  assert.ok(triples.every(move => move.count === 3));
 });
 
-test('requires matching shapes and uses rank then suit to beat a pile', () => {
-  assert.equal(canBeat(combo('4S'), combo('3H')), true);
-  assert.equal(canBeat(combo('4C'), combo('4S')), true);
-  assert.equal(canBeat(combo('4S'), combo('4C')), false);
-  assert.equal(canBeat(combo('5S', '5C'), combo('4D', '4H')), true);
-  assert.equal(canBeat(combo('3S', '4S', '5S'), combo('3H', '4H', '5H')), false);
-  assert.equal(canBeat(combo('6S', '7S', '8S', '9S'), combo('3S', '4S', '5S')), false);
-  assert.equal(canBeat(combo('3S'), null), true);
+test('compares straights by high rank then the high card suit', () => {
+  assert.equal(canBeat(combo(1, '6S', '7S', '8S'), combo(1, '5H', '6H', '7H')), true);
+  assert.equal(canBeat(combo(1, '5H', '6C', '7H'), combo(1, '5S', '6D', '7S')), true);
+  assert.equal(canBeat(combo(2, '5H', '6C', '7H'), combo(2, '5S', '6D', '7S')), false);
+  assert.equal(canBeat(combo(1, '8S'), combo(1, '5S', '6D', '7S')), false, 'response type must match');
 });
 
-test('preserves the current bomb rules for chopping 2s', () => {
-  const four = combo('6S', '6C', '6D', '6H');
-  const threePairs = combo('3S', '3C', '4S', '4C', '5S', '5C');
-  const fourPairs = combo('3S', '3C', '4S', '4C', '5S', '5C', '6S', '6C');
-  const fivePairs = combo(
-    '3S', '3C', '4S', '4C', '5S', '5C', '6S', '6C', '7S', '7C'
-  );
+test('generates legal opening plays that all contain the required seven', () => {
+  const hand = cards('5S', '6D', '7S', '7C', '8H', '9D', 'AS');
+  const moves = getLegalMoves(hand, null, '7S', 1);
+  assert.ok(moves.length > 0);
+  assert.ok(moves.every(move => move.cards.some(card => card.id === '7S')));
+  assert.deepEqual(new Set(moves.map(move => move.type)), new Set(['single', 'pair', 'straight']));
 
-  assert.equal(canBeat(four, combo('2H')), true);
-  assert.equal(canBeat(four, combo('2S', '2C')), true);
-  assert.equal(canBeat(four, combo('2S', '2C', '2D')), false);
-  assert.equal(canBeat(threePairs, combo('2H')), true);
-  assert.equal(canBeat(threePairs, combo('2S', '2C')), false);
-  assert.equal(canBeat(fourPairs, combo('2S', '2C')), true);
-  assert.equal(canBeat(fivePairs, combo('2S', '2C', '2D')), true);
+  const responses = getLegalMoves(hand, combo(1, '6H'), null, 1);
+  assert.ok(responses.every(move => move.type === 'single'));
+  assert.ok(responses.every(move => canBeat(move, combo(1, '6H'))));
 });
 
-test('filters legal moves against the pile and opening 3 of spades requirement', () => {
-  const hand = cards('3S', '3C', '4S', '4C', '5H', '2H');
-  const openingMoves = getLegalMoves(hand, null, true);
+test('final standings use score, then counts of 1sts, 2nds, and 3rds', () => {
+  const players = [
+    { name: 'A', score: 12, placementHistory: [1, 4, 4, 1] },
+    { name: 'B', score: 12, placementHistory: [2, 2, 2, 2] },
+    { name: 'C', score: 10, placementHistory: [1, 1, 4, 4] }
+  ];
+  assert.deepEqual(finalStandings(players).map(player => player.name), ['A', 'B', 'C']);
 
-  assert.ok(openingMoves.length > 0);
-  assert.ok(openingMoves.every(move => move.cards.some(card => card.id === '3S')));
-
-  const responses = getLegalMoves(hand, combo('4H'), false);
-  assert.ok(responses.some(move => move.type === 'single' && move.cards[0].id === '5H'));
-  assert.ok(responses.some(move => move.type === 'single' && move.cards[0].id === '2H'));
-  assert.ok(responses.every(move => canBeat(move, combo('4H'))));
+  const tied = [
+    { name: 'X', score: 10, placementHistory: [1, 2, 3, 4] },
+    { name: 'Y', score: 10, placementHistory: [4, 3, 2, 1] }
+  ];
+  assert.deepEqual(finalWinners(tied).map(player => player.name), ['X', 'Y']);
 });

@@ -1,8 +1,8 @@
 {
-  "name": "thirteen",
+  "name": "three-seven",
   "version": "0.1.0",
   "private": true,
-  "description": "Tiến Lên browser game and authoritative companion server",
+  "description": "3s & 7s browser card game and authoritative companion server",
   "type": "module",
   "engines": {
     "node": ">=22.5.0"

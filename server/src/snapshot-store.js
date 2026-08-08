@@ -52,6 +52,7 @@ function serializeRoom(room) {
     createdAt: room.createdAt,
     lastActivityAt: room.lastActivityAt,
     log: room.log,
+    botCount: room.botCount || 0,
     players: room.players.map(serializePlayer),
     match: room.match || null
   };
@@ -69,6 +70,7 @@ export function hydrateRoom(snapshot, now) {
     createdAt: snapshot.createdAt,
     lastActivityAt: snapshot.lastActivityAt,
     log: snapshot.log,
+    botCount: snapshot.botCount || 0,
     players: snapshot.players.map(player => hydratePlayer(player, now)),
     match: snapshot.match || null
   };

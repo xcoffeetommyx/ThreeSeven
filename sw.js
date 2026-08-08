@@ -1,7 +1,7 @@
-const CACHE_VERSION = 'thirteen-shell-v1';
+const CACHE_VERSION = 'three-seven-shell-v5';
 const SHELL_ASSETS = [
   '/',
-  '/Thirteen.html',
+  '/ThreeSeven.html',
   '/shared/rules.js',
   '/manifest.json',
   '/icons/icon-192.png',

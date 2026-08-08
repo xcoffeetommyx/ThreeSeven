@@ -3,6 +3,8 @@ import { hydrateRoom } from './snapshot-store.js';
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 4;
+const BOT_NAMES = ['Linh', 'Bao', 'Mai'];
+const BOT_STYLES = ['steady', 'pressure', 'patient'];
 
 export class RoomError extends Error {
   constructor(message, code, status = 400) {
@@ -35,6 +37,10 @@ export class RoomStore {
         this.snapshotStore?.delete(room.code);
         continue;
       }
+      room.botCount = Math.max(0, Math.min(
+        Number.isInteger(room.botCount) ? room.botCount : 0,
+        MAX_PLAYERS - room.players.length
+      ));
       this.rooms.set(room.code, room);
     }
   }
@@ -48,6 +54,7 @@ export class RoomStore {
       createdAt,
       lastActivityAt: createdAt,
       players: [],
+      botCount: 0,
       log: []
     };
     this.rooms.set(roomCode, room);
@@ -74,6 +81,7 @@ export class RoomStore {
     }
 
     const player = this.#addPlayer(room, { clientId, name, isHost: false });
+    room.botCount = Math.min(room.botCount || 0, MAX_PLAYERS - room.players.length);
     room.log.unshift(`${player.name} joined the room.`);
     this.touch(room);
     return { room, player };
@@ -144,6 +152,25 @@ export class RoomStore {
     this.touch(room);
   }
 
+  setBotCount(room, player, count) {
+    if (room.phase !== 'lobby' || room.match) {
+      throw new RoomError('CPU seats are locked after the match starts.', 'MATCH_STARTED', 409);
+    }
+    if (!player.isHost) {
+      throw new RoomError('Only the host can change CPU seats.', 'HOST_REQUIRED', 403);
+    }
+    if (!Number.isInteger(count)) {
+      throw new RoomError('CPU count must be a whole number.', 'INVALID_BOT_COUNT');
+    }
+    const maximum = MAX_PLAYERS - room.players.length;
+    if (count < 0 || count > maximum) {
+      throw new RoomError(`Choose between 0 and ${maximum} CPUs for this room.`, 'INVALID_BOT_COUNT');
+    }
+    room.botCount = count;
+    room.log.unshift(`${player.name} set ${count === 0 ? 'a human-only table' : `${count} CPU seat${count === 1 ? '' : 's'}`}.`);
+    this.touch(room);
+  }
+
   setConnected(room, player, connected) {
     player.connected = Boolean(connected);
     player.disconnectedAt = player.connected ? null : this.now();
@@ -168,6 +195,19 @@ export class RoomStore {
   }
 
   publicLobby(room, viewer) {
+    const seats = this.playersForMatch(room).map(player => ({
+      seat: player.seat,
+      name: player.name,
+      ready: player.type === 'bot' ? true : player.ready,
+      connected: player.type === 'bot' ? true : player.connected,
+      host: player.type === 'bot' ? false : player.isHost,
+      bot: player.type === 'bot'
+    }));
+    const occupiedSeats = new Set(seats.map(seat => seat.seat));
+    for (let seat = 1; seat <= MAX_PLAYERS; seat += 1) {
+      if (!occupiedSeats.has(seat)) seats.push({ seat, empty: true });
+    }
+    seats.sort((a, b) => a.seat - b.seat);
     return {
       type: 'lobby',
       phase: room.phase,
@@ -177,15 +217,28 @@ export class RoomStore {
         isHost: viewer.isHost,
         ready: viewer.ready
       },
-      seats: room.players.map(player => ({
-        seat: player.seat,
-        name: player.name,
-        ready: player.ready,
-        connected: player.connected,
-        host: player.isHost
-      })),
+      botCount: room.botCount || 0,
+      maxBotCount: MAX_PLAYERS - room.players.length,
+      seats,
       log: room.log.slice(0, 18)
     };
+  }
+
+  playersForMatch(room) {
+    const players = room.players.map(player => ({ ...player, type: 'human' }));
+    const occupiedSeats = new Set(players.map(player => player.seat));
+    for (let index = 0; index < (room.botCount || 0); index += 1) {
+      const seat = [1, 2, 3, 4].find(candidate => !occupiedSeats.has(candidate));
+      if (!seat) break;
+      occupiedSeats.add(seat);
+      players.push({
+        seat,
+        name: BOT_NAMES[index],
+        type: 'bot',
+        style: BOT_STYLES[index]
+      });
+    }
+    return players.sort((a, b) => a.seat - b.seat);
   }
 
   #addPlayer(room, { clientId, name, isHost }) {

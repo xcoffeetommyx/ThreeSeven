@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-  <meta name="theme-color" content="#08120e" />
-  <meta name="description" content="A private-table Vietnamese climbing-card game for friends." />
-  <title>13 — Tiến Lên</title>
+  <meta name="theme-color" content="#080B14" />
+  <meta name="description" content="3s & 7s — a four-round climbing card game with rotating suit strength." />
+  <title>3s & 7s</title>
 
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -14,7 +14,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Thirteen" />
+  <meta name="apple-mobile-web-app-title" content="3s & 7s" />
   <style>
     :root {
       color-scheme: dark;
@@ -405,6 +405,8 @@
       margin-top: 10px;
     }
 
+    .segmented.four { grid-template-columns: repeat(4, 1fr); }
+
     .segment-btn {
       min-height: 46px;
       border-radius: 14px;
@@ -618,6 +620,7 @@
     }
 
     .lobby-seat.empty { opacity: .55; }
+    .lobby-seat.bot { border-style: dashed; }
 
     .lobby-seat strong {
       display: block;
@@ -1695,6 +1698,427 @@
       .action-btn { min-height: 30px; }
     }
 
+    /* ================================================================
+       MIDNIGHT UI — presentation layer. Gameplay and card-face rules above
+       remain untouched; these declarations replace the inherited table-room
+       treatment with the app's dark, coral, and ice-blue product identity.
+       ================================================================ */
+    :root {
+      --surround-0: #080B14;
+      --surround-1: #0c1120;
+      --surround-2: #11182A;
+      --felt-0: #0d1424;
+      --felt-1: #121b30;
+      --felt-2: #192238;
+      --panel: #121827;
+      --panel-2: #0d1321;
+      --rail: #121827;
+      --line: rgba(174,190,221,.14);
+      --line-strong: rgba(174,190,221,.24);
+      --gold: #FF625F;
+      --gold-2: #FF7774;
+      --gold-deep: #E94C4A;
+      --text: #F7F9FC;
+      --muted: #96A2B8;
+      --dim: #6F7B91;
+      --good: #48D6B0;
+      --warn: #74B8FF;
+      --bad: #FF7D93;
+      --shadow: 0 24px 64px rgba(0,0,0,.42);
+      --shadow-card: 0 10px 24px rgba(0,0,0,.38);
+      --font-display: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --round-accent: #FF625F;
+    }
+
+    html, body { background: #080B14; color: var(--text); }
+    body {
+      background:
+        radial-gradient(60rem 38rem at 8% -12%, rgba(116,184,255,.10), transparent 62%),
+        radial-gradient(44rem 34rem at 92% 112%, rgba(255,98,95,.08), transparent 64%),
+        linear-gradient(145deg, #080B14 0%, #0b1020 48%, #11182A 100%);
+      background-attachment: fixed;
+    }
+
+    .grain { display: none; }
+    h1, h2, h3 { font-family: var(--font-ui); }
+    button, input { outline: none; }
+    button:focus-visible, input:focus-visible, [role="button"]:focus-visible {
+      outline: 3px solid rgba(116,184,255,.68);
+      outline-offset: 2px;
+    }
+    button:disabled { opacity: .38; filter: saturate(.45); }
+    .ui-icon { width: 21px; height: 21px; display: block; flex: 0 0 auto; }
+
+    .app { width: 100%; max-width: 1180px; }
+    .screen { padding: calc(16px + var(--safe-top)) 16px calc(20px + var(--safe-bottom)); }
+    .menu-screen { overflow: visible; justify-content: flex-start; gap: 16px; }
+    .menu-screen::before { display: none; }
+
+    /* Home */
+    .home-screen {
+      min-height: 100svh;
+      max-width: 1040px;
+      margin: auto;
+      display: grid;
+      grid-template-rows: auto minmax(330px, 1fr) auto auto;
+      align-content: stretch;
+      gap: 18px;
+    }
+    .home-header { display: flex; align-items: center; justify-content: space-between; }
+    .brand-lockup { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 48px; height: 48px; border-radius: 15px; display: flex; align-items:center; justify-content:center; gap:1px; white-space:nowrap;
+      color: #fff; font-weight: 900; font-size: 17px; letter-spacing: -.08em;
+      background: linear-gradient(145deg, #FF706D, #E94C4A);
+      box-shadow: 0 10px 28px rgba(255,98,95,.25), inset 0 1px rgba(255,255,255,.22);
+    }
+    .brand-mark span { font-size: 11px; color: rgba(255,255,255,.72); margin: 0 1px; }
+    .brand-lockup strong, .brand-lockup > div > span { display: block; }
+    .brand-lockup strong { font-size: 16px; letter-spacing: -.02em; }
+    .brand-lockup > div > span { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .icon-btn {
+      width: 46px; height: 46px; min-width: 46px; border-radius: 15px;
+      background: rgba(25,34,56,.78); border: 1px solid var(--line);
+      color: var(--text); box-shadow: none; backdrop-filter: blur(16px);
+    }
+    .icon-btn:hover { background: #202a43; border-color: var(--line-strong); }
+
+    .hero-action {
+      min-height: 330px; position: relative; isolation: isolate; overflow: hidden;
+      display: flex; flex-direction: column; justify-content: space-between;
+      border-radius: 28px; padding: 28px 24px 22px;
+      background:
+        radial-gradient(24rem 18rem at 88% 18%, rgba(255,255,255,.12), transparent 62%),
+        linear-gradient(135deg, #FF6C68 0%, #F45150 62%, #D93E48 100%);
+      box-shadow: 0 24px 64px rgba(164,37,52,.30), inset 0 1px rgba(255,255,255,.22);
+    }
+    .hero-action::after {
+      content: ""; position: absolute; inset: auto -10% -55% 18%; height: 80%; z-index: -1;
+      border: 1px solid rgba(255,255,255,.13); border-radius: 50%; transform: rotate(-8deg);
+    }
+    .hero-copy { position: relative; z-index: 2; }
+    .hero-kicker { display: block; color: rgba(8,11,20,.68); font-size: 11px; font-weight: 850; letter-spacing: .14em; text-transform: uppercase; }
+    .hero-copy h1 { margin: 11px 0 8px; color:#080B14; font-size: clamp(42px, 13vw, 66px); line-height: .92; letter-spacing: -.065em; }
+    .hero-copy p { margin: 0; max-width: 15rem; color: rgba(8,11,20,.72); font-size: 13px; font-weight:600; }
+    .floating-cards { position: absolute; z-index: 1; right: 12px; top: 30px; width: 138px; height: 190px; pointer-events: none; }
+    .float-card {
+      position: absolute; width: 83px; height: 118px; border-radius: 13px;
+      box-shadow: 0 18px 34px rgba(62,10,20,.30); border: 1px solid rgba(255,255,255,.34);
+    }
+    .back-card { right: 38px; top: 15px; transform: rotate(-15deg); background: linear-gradient(145deg,#18233b,#101729); }
+    .back-card::after { content:""; position:absolute; inset:7px; border:1px solid rgba(116,184,255,.55); border-radius:9px; background: repeating-linear-gradient(45deg,rgba(116,184,255,.16) 0 2px,transparent 2px 7px); }
+    .face-card { right: 5px; top: 38px; transform: rotate(11deg); background: #F7F1E2; color: #D83D4C; padding: 9px; }
+    .face-card b, .face-card i { display: block; font-family: var(--font-card); font-style: normal; }
+    .face-card b { font-size: 25px; line-height: 1; }
+    .face-card i { font-size: 23px; line-height: 1; }
+    .face-card::after { content:"♥"; position:absolute; inset:0; display:grid; place-items:center; font: 48px var(--font-card); }
+    .hero-button {
+      position: relative; z-index: 3; min-height: 62px; width: 100%; display: flex; align-items: center; gap: 13px;
+      padding: 10px 15px; border-radius: 18px; color: #141725; text-align: left;
+      background: rgba(255,255,255,.94); box-shadow: 0 13px 28px rgba(91,18,26,.22);
+      transition: transform 180ms cubic-bezier(.2,.8,.2,1), background 180ms ease;
+    }
+    .hero-button > span:first-child { width: 40px; height: 40px; border-radius: 13px; display:grid; place-items:center; color:#fff; background:#11182A; }
+    .hero-button strong, .hero-button small { display: block; }
+    .hero-button strong { font-size: 15px; }
+    .hero-button small { color: #626A7A; margin-top: 2px; font-size: 11px; }
+    .hero-button:active { transform: scale(.985); background: #fff; }
+
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .mode-tile {
+      min-height: 102px; display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 10px;
+      text-align: left; padding: 14px; border-radius: 20px; background: #121827; border: 1px solid var(--line);
+      transition: transform 180ms ease, background 180ms ease, border-color 180ms ease;
+    }
+    .mode-tile.friends { background: linear-gradient(145deg, rgba(116,184,255,.14), #121827 60%); }
+    .mode-tile:active { transform: scale(.98); }
+    .tile-icon { width: 42px; height: 42px; display:grid; place-items:center; border-radius:14px; color:#74B8FF; background:rgba(116,184,255,.10); }
+    .mode-tile:not(.friends) .tile-icon { color:#A78BFA; background:rgba(167,139,250,.10); }
+    .mode-tile strong, .mode-tile small { display:block; }
+    .mode-tile strong { font-size: 14px; }
+    .mode-tile small { margin-top:4px; color:var(--muted); font-size:10px; }
+    .tile-arrow { color:var(--dim); font-size:24px; }
+    .home-lower { display:grid; gap:12px; }
+    .utility-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .utility-button { min-height:46px; display:flex; align-items:center; justify-content:center; gap:8px; color:var(--muted); background:transparent; border:1px solid var(--line); border-radius:15px; font-size:12px; font-weight:700; }
+    .utility-button .ui-icon { width:18px; height:18px; }
+    .stats-summary { min-height:64px; display:grid; grid-template-columns:repeat(3,1fr) 40px; align-items:center; border-top:1px solid var(--line); color:var(--muted); }
+    .stats-summary > div { text-align:center; }
+    .stats-summary strong, .stats-summary span { display:block; }
+    .stats-summary strong { color:var(--text); font-size:18px; font-variant-numeric:tabular-nums; }
+    .stats-summary span { margin-top:2px; font-size:9px; text-transform:uppercase; letter-spacing:.08em; }
+    .stats-summary > i { display:none; }
+    .stats-summary .link-button { color:var(--dim); font-size:10px; }
+
+    /* Shared app pages */
+    .detail-screen { max-width: 760px; margin:auto; min-height:100svh; }
+    .app-bar { height: 58px; display:grid; grid-template-columns:46px 1fr 46px; align-items:center; gap:12px; }
+    .app-bar > div { min-width:0; text-align:center; }
+    .app-bar-kicker { display:block; color:var(--dim); font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:.15em; }
+    .app-bar .screen-title { margin:1px 0 0; font-size:18px; line-height:1.15; letter-spacing:-.02em; }
+    .app-bar-spacer { width:46px; }
+    .screen-intro { padding: 4px 4px 2px; }
+    .eyebrow { padding:6px 9px; color:#74B8FF; background:rgba(116,184,255,.08); border-color:rgba(116,184,255,.2); font-size:9px; letter-spacing:.13em; }
+    .screen-intro .menu-copy { margin-top:10px; }
+    .menu-copy { color:var(--muted); font-size:13px; line-height:1.55; }
+    .menu-card { background:#121827; border-color:var(--line); border-radius:24px; padding:12px; box-shadow:0 20px 50px rgba(0,0,0,.18); }
+    .setup-grid { gap:10px; margin:0; }
+    .setup-card { background:#0e1422; border-color:var(--line); border-radius:18px; padding:14px; }
+    .setup-card h3 { font:700 13px var(--font-ui); margin-bottom:5px; }
+    .setup-card p { color:var(--muted); font-size:11px; }
+    .menu-actions { gap:10px; }
+    .menu-button { min-height:62px; grid-template-columns:42px 1fr auto; border-radius:18px; padding:10px 12px; background:#161e31; border-color:var(--line); transition:transform 180ms ease, background 180ms ease, border-color 180ms ease; }
+    .menu-button.primary { background:#FF625F; color:#080B14; border-color:transparent; box-shadow:0 10px 28px rgba(255,98,95,.18); }
+    .menu-button.primary:hover { background:#FF6E6B; }
+    .menu-button.primary:active { background:#E94C4A; }
+    .detail-screen .menu-actions .menu-button.primary { color:var(--text); background:rgba(116,184,255,.10); border-color:rgba(116,184,255,.24); box-shadow:none; }
+    .detail-screen .menu-actions .menu-button.primary .menu-text span { color:var(--muted); }
+    .detail-screen .menu-actions .menu-button.primary .menu-icon { background:#74B8FF; color:#080B14; }
+    .menu-icon { width:42px; height:42px; border-radius:13px; color:#74B8FF; background:rgba(116,184,255,.10); border-color:rgba(116,184,255,.14); font-size:0; }
+    .menu-button.primary .menu-icon { background:rgba(8,11,20,.11); color:#080B14; }
+    .menu-text strong { font-size:14px; font-family:var(--font-ui); }
+    .menu-text span { color:var(--muted); font-size:11px; }
+    .menu-button.primary .menu-text span { color:rgba(8,11,20,.68); }
+    .menu-tag { color:#74B8FF; border-color:rgba(116,184,255,.2); background:rgba(116,184,255,.08); font-size:8px; }
+    .menu-button.primary .menu-tag { color:#080B14; border-color:rgba(8,11,20,.22); background:rgba(8,11,20,.08); }
+    .menu-tag.muted { color:var(--dim); }
+    .menu-footer { margin-top:auto; padding:4px; color:var(--dim); }
+    .link-button:hover { color:#74B8FF; }
+    .segment-btn { border-radius:14px; background:#161e31; border-color:var(--line); color:var(--muted); font:800 15px var(--font-ui); }
+    .segment-btn.active { color:#080B14; background:#FF625F; box-shadow:0 8px 22px rgba(255,98,95,.2); }
+    .seat-preview-item { background:#161e31; border-color:var(--line); }
+    .name-field label { color:var(--muted); font-size:9px; }
+    .name-field input, .room-input { background:#090e19; border-color:var(--line-strong); border-radius:14px; color:var(--text); box-shadow:none; }
+    .name-field input:focus, .room-input:focus { border-color:#74B8FF; box-shadow:0 0 0 3px rgba(116,184,255,.14); }
+    .connection-banner { align-items:center; padding:10px 12px; border-radius:14px; color:var(--muted); background:rgba(72,214,176,.06); border-color:rgba(72,214,176,.18); }
+    .connection-banner strong { color:var(--good); }
+    .status-dot { margin-top:0; background:var(--good); box-shadow:0 0 0 4px rgba(72,214,176,.10); }
+    .room-code-card { min-height:100px; border-radius:18px; background:linear-gradient(145deg,rgba(116,184,255,.12),rgba(116,184,255,.03)); border-color:rgba(116,184,255,.24); }
+    .room-code { font:800 clamp(40px,14vw,68px)/1 var(--font-ui); padding:.1em; color:var(--text); background:none; letter-spacing:.12em; }
+    .room-code-label { color:#74B8FF; }
+    .secondary-actions .action-btn { display:flex; align-items:center; justify-content:center; gap:7px; }
+    .secondary-actions .ui-icon { width:17px; height:17px; }
+    .lobby-seat { background:#161e31; border-color:var(--line); }
+    .lobby-seat.self { border-color:rgba(116,184,255,.34); background:rgba(116,184,255,.07); }
+    .ready-pill.ready { color:var(--good); border-color:rgba(72,214,176,.25); background:rgba(72,214,176,.08); }
+    .lobby-action-dock { position:sticky; z-index:7; bottom:max(8px,var(--safe-bottom)); display:grid; gap:9px; padding:8px; margin:0 -8px -8px; border:1px solid var(--line); border-radius:20px; background:rgba(18,24,39,.84); box-shadow:0 16px 40px rgba(0,0,0,.28); backdrop-filter:blur(18px); }
+
+    /* Privacy handoff */
+    .handoff-screen { background:radial-gradient(26rem 24rem at 50% 38%,rgba(116,184,255,.10),transparent 68%); }
+    .handoff-screen::before { display:none; }
+    .handoff-card { background:#121827; border-color:var(--line-strong); border-radius:28px; box-shadow:var(--shadow); }
+    .handoff-avatar { width:76px; height:76px; border-radius:24px; background:linear-gradient(145deg,#74B8FF,#6478F2); color:#fff; font-family:var(--font-ui); }
+    .handoff-card h1 { font-size:28px; }
+
+    /* Gameplay shell */
+    .game-screen {
+      --round-accent:#FF625F;
+      width:100%; max-width:760px; margin:auto;
+      grid-template-rows:auto auto auto minmax(150px,1fr) auto auto;
+      gap:9px; padding-left:12px; padding-right:12px;
+    }
+    .game-screen[data-round="1"] { --round-accent:#FF625F; }
+    .game-screen[data-round="2"] { --round-accent:#5DD9FF; }
+    .game-screen[data-round="3"] { --round-accent:#A78BFA; }
+    .game-screen[data-round="4"] { --round-accent:#C7D2E5; }
+    .top-bar { min-height:46px; }
+    .game-title-small strong { font:750 14px var(--font-ui); letter-spacing:-.02em; }
+    .game-title-small span { color:var(--muted); font-size:10px; }
+    .score-pill { min-width:46px; height:46px; display:flex; align-items:center; justify-content:center; gap:5px; border-radius:15px; color:#74B8FF; background:rgba(116,184,255,.08); border-color:rgba(116,184,255,.2); }
+    .score-pill .ui-icon { width:17px; height:17px; }
+    .score-pill span { font-size:12px; }
+    .score-pill.room-pill { max-width:88px; padding:0 8px; }
+    .room-pill span { overflow:hidden; text-overflow:ellipsis; }
+
+    .suit-hierarchy {
+      min-height:42px; display:flex; align-items:center; justify-content:center; gap:4px;
+      padding:5px 8px; border-radius:15px; background:#111827; border:1px solid var(--line);
+    }
+    .hierarchy-label { color:var(--dim); font-size:8px; font-weight:800; text-transform:uppercase; letter-spacing:.08em; }
+    .hierarchy-label.high { color:var(--round-accent); }
+    .hierarchy-arrow { color:var(--dim); font-size:14px; }
+    .suit-rank { min-width:33px; position:relative; display:flex; align-items:center; justify-content:center; gap:2px; color:#C7D2E5; }
+    .suit-rank.red { color:#FF7D93; }
+    .suit-order-number { color:var(--dim); font-size:7px; font-weight:800; }
+    .suit-glyph { font:700 17px var(--font-card); }
+    .suit-rank.high-suit .suit-glyph { color:var(--round-accent); text-shadow:0 0 14px color-mix(in srgb,var(--round-accent) 58%,transparent); }
+    .opener-badge { position:absolute; top:-15px; left:50%; transform:translateX(-50%); white-space:nowrap; padding:2px 5px; border-radius:99px; color:#080B14; background:var(--round-accent); font-size:6px; font-weight:900; letter-spacing:.02em; text-transform:uppercase; }
+
+    .opponents { gap:7px; }
+    .seat { min-height:58px; padding:8px; gap:5px; border-radius:15px; background:#121827; border-color:var(--line); overflow:visible; }
+    .seat.active { border-color:color-mix(in srgb,var(--round-accent) 58%,transparent); background:color-mix(in srgb,var(--round-accent) 8%,#121827); box-shadow:0 0 0 1px color-mix(in srgb,var(--round-accent) 15%,transparent),0 10px 28px color-mix(in srgb,var(--round-accent) 13%,transparent); }
+    .seat.finished { border-color:rgba(72,214,176,.34); background:rgba(72,214,176,.06); }
+    .seat.disconnected:not(.finished) { border-style:dashed; opacity:.62; }
+    .avatar { background:linear-gradient(145deg,rgba(116,184,255,.28),rgba(167,139,250,.18)); color:#EAF3FF; font-family:var(--font-ui); }
+    .seat-name strong { font-size:11px; }
+    .seat-name span { font-size:9px; }
+    .card-back-mini { background:repeating-linear-gradient(45deg,rgba(116,184,255,.30) 0 1.5px,transparent 1.5px 5px),linear-gradient(145deg,#223352,#121b30); border-color:rgba(116,184,255,.42); }
+
+    .table-zone {
+      min-height:150px; border:0; border-radius:28px; padding:14px;
+      background:
+        radial-gradient(18rem 12rem at 50% 54%,color-mix(in srgb,var(--round-accent) 11%,transparent),transparent 72%),
+        linear-gradient(180deg,rgba(25,34,56,.58),rgba(13,19,33,.72));
+      box-shadow:inset 0 0 0 1px rgba(174,190,221,.09),0 18px 50px rgba(0,0,0,.18);
+    }
+    .table-zone::before { inset:12% 11%; border:1px solid color-mix(in srgb,var(--round-accent) 16%,transparent); box-shadow:0 0 60px color-mix(in srgb,var(--round-accent) 8%,transparent); }
+    .table-zone::after { display:none; }
+    .status-copy strong { font:750 13px var(--font-ui); }
+    .status-copy span { color:var(--muted); font-size:10px; }
+    .combo-chip { color:var(--text); border-color:var(--line-strong); background:#192238; padding:6px 9px; font-size:9px; }
+    .pile-wrap { min-height:104px; padding:10px 2px 7px; }
+    .empty-pile { min-height:90px; width:min(100%,280px); color:var(--muted); background:rgba(8,11,20,.24); border-color:rgba(174,190,221,.18); border-radius:20px; }
+    .empty-pile strong { color:var(--text); font-family:var(--font-ui); }
+    .empty-pile span { color:var(--muted); }
+    .log-strip { min-height:26px; align-items:center; gap:7px; padding:3px 2px 0; border-top:1px solid rgba(174,190,221,.09); overflow:hidden; }
+    .ticker-dot { width:6px; height:6px; flex:0 0 auto; border-radius:50%; background:var(--round-accent); box-shadow:0 0 10px color-mix(in srgb,var(--round-accent) 65%,transparent); }
+    .log-item { flex:1; max-width:none; padding:4px 0; color:var(--muted); background:none; border:0; border-radius:0; font-size:10px; }
+
+    .player-panel { background:#121827; border-color:var(--line); border-radius:24px; box-shadow:0 -10px 38px rgba(0,0,0,.22); }
+    .player-head { padding:10px 13px 6px; }
+    .player-head strong { font:750 12px var(--font-ui); }
+    .player-head span, .validation { font-size:10px; }
+    .validation.ok { color:var(--good); }
+    .validation.bad { color:var(--bad); }
+    .hand-scroll { padding-top:3px; padding-bottom:12px; }
+    .card { transition:transform 180ms cubic-bezier(.2,.8,.2,1),box-shadow 180ms ease,filter 180ms ease; }
+    .card.selected { box-shadow:0 20px 34px rgba(0,0,0,.38),0 0 0 3px #74B8FF; }
+    .card.selectable:focus-visible { box-shadow:var(--shadow-card),0 0 0 3px #74B8FF; }
+    .card.card-exit { animation-duration:180ms; }
+    .card.played.enter { animation-duration:240ms; }
+    .card.dealt { animation-duration:280ms; }
+
+    .action-bar {
+      position:relative; z-index:8; grid-auto-columns:minmax(0,1fr); gap:7px;
+      padding:7px 7px max(7px,var(--safe-bottom)); border-radius:20px;
+      background:rgba(18,24,39,.82); border:1px solid var(--line); box-shadow:0 16px 40px rgba(0,0,0,.28); backdrop-filter:blur(18px);
+    }
+    .action-btn { min-height:48px; display:flex; align-items:center; justify-content:center; gap:6px; padding:0 10px; border-radius:14px; background:#192238; border-color:var(--line); color:var(--text); font-size:12px; transition:transform 160ms ease,background 160ms ease,border-color 160ms ease; }
+    .action-btn .ui-icon { width:17px; height:17px; }
+    .action-btn.play { min-width:82px; color:#080B14; background:#FF625F; border-color:transparent; box-shadow:0 8px 22px rgba(255,98,95,.22); }
+    .action-btn.play:active:not(:disabled) { background:#E94C4A; }
+    .action-btn.pass { color:#DCE6F7; background:transparent; border-color:var(--line-strong); }
+    .utility-action { color:var(--muted); background:transparent; border-color:transparent; flex-direction:column; gap:1px; font-size:9px; }
+    .utility-action .ui-icon { width:16px; height:16px; }
+    .action-bar.between-rounds { grid-template-columns:1fr 2fr; }
+
+    /* Sheets and results */
+    .toast { background:rgba(25,34,56,.94); border-color:var(--line-strong); backdrop-filter:blur(18px); }
+    .modal-backdrop { background:rgba(4,7,14,.76); padding:16px 12px max(12px,var(--safe-bottom)); backdrop-filter:blur(12px); }
+    .modal { max-height:88svh; background:#151D30; border-color:var(--line-strong); border-radius:28px 28px 20px 20px; padding:10px 18px 18px; }
+    .sheet-handle { width:38px; height:4px; border-radius:99px; background:rgba(174,190,221,.28); margin:0 auto 16px; }
+    .modal h2 { margin:10px 0 6px; font:800 25px/1.08 var(--font-ui); letter-spacing:-.04em; }
+    .modal p { color:var(--muted); font-size:13px; }
+    .result-list { gap:7px; }
+    .result-row { display:grid; grid-template-columns:38px 1fr auto; align-items:center; padding:9px 11px; border-radius:15px; background:#111827; border-color:var(--line); }
+    .result-row > strong { font:750 13px var(--font-ui); text-align:left; }
+    .result-row strong small, .score-delta small { display:block; color:var(--muted); font-size:9px; font-weight:600; margin-top:2px; }
+    .placement-mark { width:30px; height:30px; display:grid; place-items:center; border-radius:10px; color:var(--muted); background:#192238; font-size:11px; font-weight:900; }
+    .placement-mark .ui-icon { width:16px; height:16px; }
+    .score-delta { color:var(--text); font-size:15px; font-weight:850; text-align:right; }
+    .result-row.winner { border-color:rgba(255,98,95,.35); background:linear-gradient(135deg,rgba(255,98,95,.14),#111827 55%); box-shadow:none; }
+    .result-row.winner .placement-mark { color:#080B14; background:#FF625F; }
+    .final-sheet { background:radial-gradient(28rem 20rem at 50% -10%,rgba(116,184,255,.14),transparent 62%),#151D30; }
+    .final-sheet h2 { font-size:28px; }
+    .next-round-preview { margin:12px 0 4px; padding-top:12px; border-top:1px solid var(--line); }
+    .next-round-preview > span { display:block; color:var(--muted); font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:.1em; margin-bottom:8px; }
+    .next-round-preview .suit-hierarchy { background:#0F1626; }
+    .network-results { position:absolute; inset:54px 8px 32px; z-index:5; overflow:auto; padding:14px; border-radius:20px; background:rgba(21,29,48,.97); border:1px solid var(--line-strong); box-shadow:var(--shadow); }
+    .network-results .eyebrow { margin-bottom:4px; }
+    .score-sheet .result-row { grid-template-columns:1fr auto; }
+
+    @media (min-width: 700px) {
+      .screen { padding-left:24px; padding-right:24px; }
+      .home-screen { grid-template-columns:1.12fr .88fr; grid-template-rows:auto 1fr auto; gap:22px; padding-top:calc(24px + var(--safe-top)); }
+      .home-header { grid-column:1 / -1; }
+      .hero-action { grid-row:2 / 4; min-height:590px; padding:42px 36px 30px; }
+      .hero-copy h1 { font-size:74px; }
+      .floating-cards { width:220px; height:280px; right:20px; top:130px; transform:scale(1.3); }
+      .mode-grid { align-self:end; grid-template-columns:1fr; }
+      .mode-tile { min-height:112px; }
+      .home-lower { align-self:start; }
+      .detail-screen { padding-top:calc(24px + var(--safe-top)); }
+      .modal-backdrop { place-items:center; }
+      .modal { width:min(560px,100%); border-radius:28px; }
+    }
+
+    @media (min-width:700px) and (max-width:900px) and (orientation:portrait) {
+      .hero-copy h1 { font-size:58px; }
+      .floating-cards { right:-12px; top:270px; transform:scale(.95); }
+    }
+
+    @media (min-width: 980px) and (min-height: 700px) {
+      .game-screen {
+        max-width:1180px; min-height:100svh;
+        grid-template-columns:minmax(420px,1.08fr) minmax(420px,.92fr);
+        grid-template-rows:auto auto auto minmax(0,1fr) auto;
+        column-gap:18px; row-gap:10px; padding:calc(20px + var(--safe-top)) 24px calc(20px + var(--safe-bottom));
+      }
+      .top-bar, .game-screen > .suit-hierarchy, .opponents { grid-column:1 / -1; }
+      .top-bar { grid-row:1; }
+      .game-screen > .suit-hierarchy { grid-row:2; max-width:700px; width:100%; justify-self:center; }
+      .opponents { grid-row:3; max-width:760px; width:100%; justify-self:center; }
+      .table-zone { grid-column:1; grid-row:4 / 6; min-height:500px; }
+      .player-panel { grid-column:2; grid-row:4; align-self:stretch; display:flex; flex-direction:column; justify-content:center; }
+      .action-bar { grid-column:2; grid-row:5; align-self:end; }
+      .pile-wrap { min-height:310px; }
+      .card.played { width:72px; height:102px; }
+      .modal-backdrop { place-items:center; }
+      .modal { width:min(560px,100%); border-radius:28px; }
+    }
+
+    @media (orientation: landscape) and (max-height: 640px) {
+      :root { --card-w:clamp(34px,9.5vh,46px); }
+      .home-screen { grid-template-columns:minmax(0,1.12fr) minmax(280px,.88fr); grid-template-rows:auto minmax(0,1fr); gap:10px 20px; min-height:100svh; padding:calc(8px + var(--safe-top)) 24px calc(8px + var(--safe-bottom)); }
+      .home-header { grid-column:1 / -1; grid-row:1; }
+      .brand-mark { width:40px; height:40px; border-radius:13px; }
+      .home-header .icon-btn { width:36px; min-width:36px; height:36px; border-radius:11px; }
+      .hero-action { grid-column:1; grid-row:2; min-height:0; height:100%; padding:22px 24px 16px; border-radius:24px; }
+      .hero-copy h1 { margin-top:8px; font-size:clamp(42px,7vw,56px); line-height:.9; }
+      .floating-cards { width:140px; height:180px; right:-5px; top:82px; transform:scale(.72); }
+      .hero-button { min-height:52px; padding:7px 12px; border-radius:15px; }
+      .hero-button > span:first-child { width:36px; height:36px; }
+      .mode-grid { grid-column:2; grid-row:2; align-self:start; grid-template-columns:1fr; gap:8px; }
+      .mode-tile { min-height:76px; padding:10px 12px; }
+      .home-lower { grid-column:2; grid-row:2; align-self:end; gap:7px; }
+      .utility-button { min-height:38px; }
+      .stats-summary { min-height:50px; }
+      .stats-summary strong { font-size:15px; }
+      .game-screen { max-width:900px; height:100svh; min-height:0; grid-template-rows:32px 28px 34px minmax(0,1fr) 80px 38px; gap:4px; padding-top:calc(5px + var(--safe-top)); padding-bottom:calc(5px + var(--safe-bottom)); overflow:hidden; }
+      .top-bar { min-height:32px; }
+      .icon-btn,.score-pill { width:34px; min-width:34px; height:34px; border-radius:11px; }
+      .suit-hierarchy { min-height:28px; padding:1px 7px; }
+      .suit-glyph { font-size:14px; }
+      .opener-badge { top:-10px; }
+      .seat { min-height:34px; padding:4px 8px; }
+      .table-zone { min-height:0; padding:7px 11px; border-radius:20px; }
+      .pile-wrap { min-height:0; padding:2px; }
+      .empty-pile { min-height:48px; padding:5px 10px; }
+      .empty-pile strong { font-size:11px; }
+      .empty-pile span { font-size:9px; }
+      .player-panel { border-radius:18px; }
+      .player-head { padding:4px 11px 0; }
+      .hand-scroll { padding:0 11px 2px; }
+      .hand-row { min-height:calc(var(--card-h) + 2px); }
+      .action-bar { padding:2px; border-radius:13px; }
+      .action-btn { min-height:32px; border-radius:9px; }
+      .utility-action { flex-direction:row; font-size:10px; }
+      .log-strip { min-height:17px; padding-top:1px; }
+      .log-item { padding:1px 0; }
+    }
+
+    @media (max-width: 390px) {
+      .home-screen { padding-left:13px; padding-right:13px; }
+      .hero-action { min-height:322px; padding-left:20px; padding-right:20px; }
+      .floating-cards { right:-5px; transform:scale(.9); }
+      .mode-tile { grid-template-columns:38px 1fr; padding:12px; }
+      .tile-icon { width:38px; height:38px; }
+      .tile-arrow { display:none; }
+      .hierarchy-label { display:none; }
+      .game-screen { padding-left:8px; padding-right:8px; }
+      .action-btn { padding-left:6px; padding-right:6px; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .card.played.enter, .card.card-exit, .card.dealt, .seat.turn-start, .player-panel.turn-start,
       .modal-backdrop, .modal, .modal.round-end, .result-row.winner-flourish, .result-row.winner-flourish::after {
@@ -1797,20 +2221,25 @@
       sortCards,
       comboStrength,
       detectCombo,
-      currentHasTwos,
       canBeat,
       comboDescription,
       comboShort,
       getLegalMoves,
-      isTwoCombo,
-      moveCost
-    } = globalThis.ThirteenRules;
-    const STORAGE_KEY = 'thirteen.phase1.stats.v1';
-    const SETTINGS_KEY = 'thirteen.settings.v1';
-    const MP_CLIENT_KEY = 'thirteen.multiplayer.client.v1';
-    const MP_NAME_KEY = 'thirteen.multiplayer.name.v1';
-    const MP_BACKEND_KEY = 'thirteen.multiplayer.backend.v1';
-    const MP_SESSION_KEY = 'thirteen.multiplayer.session.v1';
+      moveCost,
+      TOTAL_ROUNDS,
+      STARTING_HAND_SIZE,
+      suitOrder,
+      roundStarterCard,
+      cardLabel,
+      finalStandings,
+      finalWinners
+    } = globalThis.ThreeSevenRules;
+    const STORAGE_KEY = 'three-seven.stats.v1';
+    const SETTINGS_KEY = 'three-seven.settings.v1';
+    const MP_CLIENT_KEY = 'three-seven.multiplayer.client.v1';
+    const MP_NAME_KEY = 'three-seven.multiplayer.name.v1';
+    const MP_BACKEND_KEY = 'three-seven.multiplayer.backend.v1';
+    const MP_SESSION_KEY = 'three-seven.multiplayer.session.v1';
     const DEFAULT_MULTIPLAYER_SERVER_URL =
       location.protocol === 'http:' || location.protocol === 'https:' ? location.origin : '';
 
@@ -1835,7 +2264,7 @@
     let wakeLock = null;
     let wakeLockRequestInFlight = false;
     let audioCtx = null;
-    let hotseatConfig = { humanCount: 4, playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'] };
+    let hotseatConfig = { humanCount: 4, cpuCount: 0, playerNames: ['Player 1', 'Player 2', 'Player 3', 'Player 4'] };
     let multiplayerServerUrl = cleanServerUrl(localStorage.getItem(MP_BACKEND_KEY) || DEFAULT_MULTIPLAYER_SERVER_URL);
     let multiplayer = createMultiplayerState();
     let networkGame = null;
@@ -1895,6 +2324,8 @@
         token: '',
         seat: null,
         phase: 'lobby',
+        botCount: 0,
+        maxBotCount: 3,
         seats: [],
         log: []
       };
@@ -1980,7 +2411,7 @@
       localStorage.setItem(MP_NAME_KEY, multiplayer.playerName);
     }
 
-    function makeLobbySeat({ name, self = false, ready = false, connected = true, host = false, empty = false, seat = 1 }) {
+    function makeLobbySeat({ name, self = false, ready = false, connected = true, host = false, bot = false, empty = false, seat = 1 }) {
       const safeName = empty ? `Open Seat ${seat}` : cleanPlayerName(name, `Player ${seat}`);
       return {
         seat,
@@ -1990,6 +2421,7 @@
         ready,
         connected,
         host,
+        bot,
         empty
       };
     }
@@ -2299,6 +2731,8 @@
       multiplayer.seat = message.you && message.you.seat ? message.you.seat : multiplayer.seat;
       multiplayer.isHost = !!(message.you && message.you.isHost);
       multiplayer.ready = !!(message.you && message.you.ready);
+      multiplayer.botCount = Number.isInteger(message.botCount) ? message.botCount : 0;
+      multiplayer.maxBotCount = Number.isInteger(message.maxBotCount) ? message.maxBotCount : Math.max(0, 4 - (message.seats || []).filter(seat => !seat.empty && !seat.bot).length);
       multiplayer.connection = 'connected';
       multiplayer.seats = (message.seats || []).map(seat => makeLobbySeat({
         seat: seat.seat,
@@ -2307,6 +2741,7 @@
         ready: !!seat.ready,
         connected: !!seat.connected,
         host: !!seat.host,
+        bot: !!seat.bot,
         empty: !!seat.empty
       }));
       while (multiplayer.seats.length < 4) multiplayer.seats.push(makeLobbySeat({ seat: multiplayer.seats.length + 1, empty: true }));
@@ -2331,6 +2766,11 @@
         return;
       }
       sendMultiplayer('start_match');
+    }
+
+    function setRoomBotCount(count) {
+      if (!multiplayer.isHost) return;
+      sendMultiplayer('set_bot_count', { count });
     }
 
     function connectionLabel() {
@@ -2496,9 +2936,11 @@
       if (!player || player.type !== 'human') return { ok: false, reason: 'Waiting for opponent' };
       const cards = selectedCardsFor(player);
       if (!cards.length) return { ok: false, reason: game.currentLead ? `Beat ${comboDescription(game.currentLead.combo)}` : 'Select a lead play' };
-      const combo = detectCombo(cards);
+      const combo = detectCombo(cards, game.round);
       if (!combo) return { ok: false, reason: 'Not a legal combo' };
-      if (game.openingRequired && !cards.some(c => c.id === '3S')) return { ok: false, combo, reason: 'Opening play must include 3♠' };
+      if (game.openingRequired && !cards.some(c => c.id === game.openingCardId)) {
+        return { ok: false, combo, reason: `Opening play must include ${openingCardLabel(game.openingCardId)}` };
+      }
       if (!canBeat(combo, game.currentLead && game.currentLead.combo)) {
         if (game.currentLead) return { ok: false, combo, reason: `Must beat ${comboDescription(game.currentLead.combo)}` };
         return { ok: false, combo, reason: 'Cannot lead with this' };
@@ -2507,7 +2949,7 @@
     }
 
     function makePlayer(name, type, avatar, style = 'steady') {
-      return { name, type, style, hand: [], passed: false, finished: false, place: null, score: 0, avatar };
+      return { name, type, style, hand: [], passed: false, finished: false, place: null, score: 0, placementHistory: [], avatar };
     }
 
     function cleanPlayerName(value, fallback) {
@@ -2521,16 +2963,19 @@
       return letters.toUpperCase();
     }
 
-    function createPlayers(mode = 'solo', humanCount = 1, playerNames = []) {
+    function createPlayers(mode = 'solo', humanCount = 1, playerNames = [], cpuCount = 0) {
       if (mode === 'hotseat') {
-        const count = Math.max(2, Math.min(4, humanCount));
+        const count = Math.max(1, Math.min(4, humanCount));
+        const bots = Math.max(0, Math.min(4 - count, cpuCount));
         const players = [];
         for (let i = 0; i < count; i++) {
           const fallback = `Player ${i + 1}`;
           const name = cleanPlayerName(playerNames[i], fallback);
           players.push(makePlayer(name, 'human', initialsForName(name, `P${i + 1}`), 'human'));
         }
-        for (let i = count; i < 4; i++) players.push(makePlayer(cpuNames[i - count], 'bot', ['LN', 'BA', 'MI'][i - count], cpuStyles[i - count]));
+        for (let i = 0; i < bots; i++) {
+          players.push(makePlayer(cpuNames[i], 'bot', initialsForName(cpuNames[i], `CPU ${i + 1}`), cpuStyles[i]));
+        }
         return players;
       }
 
@@ -2545,24 +2990,53 @@
     function createGame(options = {}) {
       const mode = options.mode || 'solo';
       const deck = shuffle(makeDeck());
-      const players = createPlayers(mode, options.humanCount || 1, options.playerNames || []);
+      const round = options.previousGame ? options.previousGame.round + 1 : 1;
+      const players = options.previousGame
+        ? options.previousGame.players.map(player => ({
+            ...player,
+            hand: [],
+            passed: false,
+            finished: false,
+            place: null,
+            lastPlay: null,
+            placementHistory: (player.placementHistory || []).slice()
+          }))
+        : createPlayers(mode, options.humanCount || 1, options.playerNames || [], options.cpuCount || 0);
 
-      for (let i = 0; i < deck.length; i++) players[i % 4].hand.push(deck[i]);
-      for (const p of players) p.hand = sortCards(p.hand, 'rank');
-      const starter = players.findIndex(p => p.hand.some(c => c.id === '3S'));
+      const dealtCardCount = players.length * STARTING_HAND_SIZE;
+      for (let i = 0; i < dealtCardCount; i++) players[i % players.length].hand.push(deck[i]);
+      for (const p of players) p.hand = sortCards(p.hand, 'rank', round);
+      const openingCardId = roundStarterCard(round);
+      const openingHolder = players.findIndex(p => p.hand.some(c => c.id === openingCardId));
+      const dealerIndex = (round - 2 + players.length) % players.length;
+      const starter = openingHolder >= 0 ? openingHolder : (dealerIndex + 1) % players.length;
+      const openingAvailable = openingHolder >= 0;
+      const openingName = openingCardLabel(openingCardId);
 
       return {
         mode,
         players,
         activeIndex: starter,
+        dealerIndex,
+        drawPile: deck.slice(dealtCardCount),
         currentLead: null,
-        openingRequired: true,
+        openingRequired: openingAvailable,
+        openingAvailable,
         placements: [],
-        log: [`${players[starter].name} has 3♠ and leads first.`],
-        round: stats.rounds + 1,
+        log: [openingAvailable
+          ? `${players[starter].name} has ${openingName} and leads first.`
+          : `${openingName} is in the stock. ${players[starter].name}, left of ${players[dealerIndex].name}, leads first.`],
+        round,
+        totalRounds: TOTAL_ROUNDS,
+        suitOrder: suitOrder(round),
+        openingCardId,
         roundOver: false,
-        lastMoveText: 'Opening lead must include 3♠.',
-        scores: [0, 0, 0, 0],
+        matchOver: false,
+        finalStandings: [],
+        winners: [],
+        lastMoveText: openingAvailable
+          ? `Opening lead must include ${openingName}.`
+          : `${players[starter].name}, left of dealer, leads any combo.`,
         handOffRequired: mode === 'hotseat' && players[starter].type === 'human'
       };
     }
@@ -2577,8 +3051,25 @@
       lastTurnSignature = null;
       lastRoundOverFlag = false;
       dealtHandOwners = new Set();
-      game = createGame({ mode, humanCount: hotseatConfig.humanCount, playerNames: hotseatConfig.playerNames });
+      game = createGame({ mode, humanCount: hotseatConfig.humanCount, playerNames: hotseatConfig.playerNames, cpuCount: hotseatConfig.cpuCount });
       screen = 'game';
+      modal = null;
+      render();
+      maybeBotTurn();
+    }
+
+    function startNextLocalRound() {
+      if (!game || !game.roundOver || game.matchOver) return;
+      const previousGame = game;
+      clearTimeout(botTimer);
+      selected.clear();
+      actionLock = false;
+      sortMode = 'rank';
+      lastPileSignature = null;
+      lastTurnSignature = null;
+      lastRoundOverFlag = false;
+      dealtHandOwners = new Set();
+      game = createGame({ mode: previousGame.mode, previousGame });
       modal = null;
       render();
       maybeBotTurn();
@@ -2656,6 +3147,12 @@
       for (let place = 1; place <= game.placements.length; place++) {
         const idx = game.placements[place - 1];
         game.players[idx].score += SCORE_BY_PLACE[place - 1] || 0;
+        game.players[idx].placementHistory.push(place);
+      }
+      game.matchOver = game.round === TOTAL_ROUNDS;
+      if (game.matchOver) {
+        game.finalStandings = finalStandings(game.players);
+        game.winners = finalWinners(game.players);
       }
       stats.rounds += 1;
       if (game.mode === 'solo') {
@@ -2669,7 +3166,14 @@
       }
       saveStats();
       modal = 'result';
-      game.lastMoveText = `${game.players[game.placements[0]].name} wins the round.`;
+      if (game.matchOver) {
+        const names = game.winners.map(player => player.name);
+        game.lastMoveText = names.length === 1
+          ? `${names[0]} wins 3s & 7s!`
+          : `${names.join(' & ')} share the win!`;
+      } else {
+        game.lastMoveText = `${game.players[game.placements[0]].name} wins Round ${game.round}.`;
+      }
       render();
     }
 
@@ -2724,14 +3228,14 @@
 
     function playMove(playerIndex, cards) {
       const player = game.players[playerIndex];
-      const combo = detectCombo(cards);
+      const combo = detectCombo(cards, game.round);
       if (!combo) return false;
       const ids = new Set(cards.map(c => c.id));
 
       if (!game.currentLead) resetPlayerFlagsForNewPile();
       player.hand = removeCards(player.hand, ids);
       player.passed = false;
-      game.currentLead = { playerIndex, cards: sortCards(cards, 'rank'), combo };
+      game.currentLead = { playerIndex, cards: sortCards(cards, 'rank', game.round), combo };
       if (game.openingRequired) game.openingRequired = false;
 
       player.lastPlay = {
@@ -2754,10 +3258,16 @@
         return;
       }
       const player = game.players[playerIndex];
+      const drawnCard = Array.isArray(game.drawPile) && game.drawPile.length
+        ? game.drawPile.shift()
+        : null;
+      if (drawnCard) player.hand = sortCards([...player.hand, drawnCard], 'rank', game.round);
       player.passed = true;
       player.lastPlay = { kind: 'pass', label: 'Passed', cards: [] };
-      game.lastMoveText = `${player.name} passed.`;
-      game.log.unshift(`${player.name}: Pass`);
+      game.lastMoveText = drawnCard
+        ? `${player.name} passed and drew a card.`
+        : `${player.name} passed; the stock is empty.`;
+      game.log.unshift(drawnCard ? `${player.name}: Pass · drew 1` : `${player.name}: Pass · stock empty`);
 
       if (allPassedExceptLead()) {
         clearPileAndLead();
@@ -2772,6 +3282,12 @@
       return n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`;
     }
 
+    function openingCardLabel(cardId) {
+      const rank = String(cardId).slice(0, -1);
+      const suit = String(cardId).slice(-1);
+      return `${rank}${SUIT_SYMBOL[suit] || ''}`;
+    }
+
     function leadMoveScore(combo, player) {
       const remaining = player.hand.length - combo.count;
       let score = comboStrength(combo);
@@ -2783,14 +3299,8 @@
 
       if (combo.type === 'single') score += player.hand.length > 3 ? 72 : 18;
       if (combo.type === 'pair') score -= 14;
-      if (combo.type === 'triple') score -= 22;
+      if (combo.type === 'triple') score -= 14;
       if (combo.type === 'straight') score -= 18 + combo.count * 8;
-      if (combo.type === 'pairSeq') score -= 26 + combo.pairCount * 12;
-
-      // Keep true bombs and 2s as control cards unless they end the round or nearly end it.
-      if (combo.type === 'four' && remaining > 1) score += player.style === 'patient' ? 210 : 150;
-      if (combo.type === 'pairSeq' && combo.pairCount >= 3 && remaining > 3) score += player.style === 'patient' ? 80 : 38;
-      if (isTwoCombo(combo) && remaining > 0) score += player.style === 'pressure' && remaining <= 2 ? 22 : 150;
 
       // Avoid opening high ladders too early when lower plays exist.
       if (combo.highRank >= 10 && remaining > 4) score += (combo.highRank - 9) * 20;
@@ -2813,12 +3323,6 @@
       }
 
       let pool = moves.slice();
-      const noTwos = pool.filter(m => !isTwoCombo(m) || player.hand.length <= m.count + 1);
-      if (noTwos.length) pool = noTwos;
-
-      const noFourBombs = pool.filter(m => m.type !== 'four' || player.hand.length <= 5);
-      if (noFourBombs.length) pool = noFourBombs;
-
       // Prefer a real combination on a free lead. Singles are a fallback, not the default.
       const comboLeads = pool.filter(m => m.count > 1);
       if (comboLeads.length) {
@@ -2833,18 +3337,17 @@
     function chooseBotMove(playerIndex) {
       const player = game.players[playerIndex];
       const currentCombo = game.currentLead && game.currentLead.combo;
-      const moves = getLegalMoves(player.hand, currentCombo, game.openingRequired);
+      const moves = getLegalMoves(
+        player.hand,
+        currentCombo,
+        game.openingRequired ? game.openingCardId : null,
+        game.round
+      );
       if (!moves.length) return null;
 
       if (!currentCombo) return chooseLeadMove(player, moves);
 
-      const respondingToTwo = currentHasTwos(currentCombo);
       let candidates = moves.slice();
-
-      if (!respondingToTwo && player.hand.length > 4) {
-        const nonBombs = candidates.filter(m => m.type !== 'four' && !(m.type === 'pairSeq' && m.pairCount >= 3));
-        if (nonBombs.length) candidates = nonBombs;
-      }
 
       candidates.sort((a, b) => moveCost(a, player) - moveCost(b, player) || a.count - b.count);
       return candidates[0];
@@ -2983,63 +3486,104 @@
       handRow.classList.add('fanned');
     }
 
+    const UI_ICONS = {
+      arrowLeft: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+      play: '<path d="m9 7 8 5-8 5V7Z"/>',
+      users: '<path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 20v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+      device: '<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 18h6"/>',
+      book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13Z"/><path d="M8 8h8M8 12h6"/>',
+      settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.09A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1H3v-4h.09A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3.09V3h4v.09A1.7 1.7 0 0 0 15.06 4.6a1.7 1.7 0 0 0 1.88-.34L17 4.2 19.83 7l-.06.06A1.7 1.7 0 0 0 19.4 9c.12.6.54 1.08 1.1 1.3.2.08.42.12.64.12H21v4h-.09A1.7 1.7 0 0 0 19.4 15Z"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      login: '<path d="M10 17l5-5-5-5M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
+      check: '<path d="m5 12 4 4L19 6"/>',
+      circle: '<circle cx="12" cy="12" r="8"/>',
+      eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
+      volume: '<path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/>',
+      volumeOff: '<path d="M11 5 6 9H2v6h4l5 4V5ZM22 9l-6 6M16 9l6 6"/>',
+      vibration: '<path d="M8 5h8v14H8zM4 8v8M1 10v4M20 8v8M23 10v4"/>',
+      copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/>',
+      share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/>',
+      trophy: '<path d="M8 21h8M12 17v4M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a4 4 0 0 0 4 4M17 6h3v2a4 4 0 0 1-4 4"/>',
+      crown: '<path d="m3 7 4.5 4L12 5l4.5 6L21 7l-2 11H5L3 7Z"/>',
+      spark: '<path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4L12 3ZM19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15Z"/>',
+      x: '<path d="M6 6l12 12M18 6 6 18"/>'
+    };
+
+    function uiIcon(name, className = '') {
+      return `<svg class="ui-icon ${className}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${UI_ICONS[name] || UI_ICONS.spark}</svg>`;
+    }
+
+    function appBar(title, backAction = 'menu', trailing = '') {
+      return `<header class="app-bar">
+        <button class="icon-btn" data-action="${backAction}" aria-label="Back">${uiIcon('arrowLeft')}</button>
+        <div><span class="app-bar-kicker">3s &amp; 7s</span><h1 class="screen-title">${title}</h1></div>
+        ${trailing || '<span class="app-bar-spacer" aria-hidden="true"></span>'}
+      </header>`;
+    }
+
+    function suitHierarchy(round, openingAvailable = true) {
+      const normalizedRound = Math.min(4, Math.max(1, Number(round) || 1));
+      const openerSuit = roundStarterCard(normalizedRound).slice(-1);
+      const labels = suitOrder(normalizedRound).map((suit, index) => {
+        const red = suit === 'H' || suit === 'D';
+        const opener = suit === openerSuit;
+        return `<span class="suit-rank ${red ? 'red' : ''} ${opener ? 'opener' : ''} ${index === 3 ? 'high-suit' : ''}">
+          <span class="suit-order-number">${index + 1}</span>
+          <span class="suit-glyph">${SUIT_SYMBOL[suit]}</span>
+          ${opener ? `<span class="opener-badge">${openingAvailable ? '7 opens' : '7 in stock'}</span>` : ''}
+        </span>`;
+      }).join('<span class="hierarchy-arrow" aria-hidden="true">›</span>');
+      return `<section class="suit-hierarchy" aria-label="Round ${normalizedRound} suit strength, low to high">
+        <span class="hierarchy-label">Low</span>${labels}<span class="hierarchy-label high">High</span>
+      </section>`;
+    }
+
     function renderMenu() {
       return `
-        <main class="screen menu-screen">
-          <section class="brand-block">
-            <div class="eyebrow">Vietnamese climbing cards</div>
-            <div class="brand-title">
-              <div class="num">13</div>
-              <div class="wordmark"><strong>Tiến Lên</strong><span>Fast hands. Sharp reads.</span></div>
-            </div>
-            <p class="menu-copy">Shed every card before the table catches you. Beat the pile, pass with intent, and save your bombs for the exact moment they matter.</p>
+        <main class="screen menu-screen home-screen">
+          <header class="home-header">
+            <div class="brand-lockup"><span class="brand-mark">3<span>&amp;</span>7</span><div><strong>3s &amp; 7s</strong><span>Rotating suit strategy</span></div></div>
+            <button class="icon-btn" data-action="settingsMenu" aria-label="Settings">${uiIcon('settings')}</button>
+          </header>
+
+          <section class="hero-action" aria-label="Solo match">
+            <div class="hero-copy"><span class="hero-kicker">Ready when you are</span><h1>Own the<br>high suit.</h1><p>Four fast rounds. One suit rises each deal.</p></div>
+            <div class="floating-cards" aria-hidden="true"><span class="float-card back-card"></span><span class="float-card face-card"><b>7</b><i>♥</i></span></div>
+            <button class="hero-button" data-action="start"><span>${uiIcon('play')}</span><span><strong>Solo Match</strong><small>Play three smart rivals</small></span></button>
           </section>
 
-          <section class="menu-card">
-            <div class="menu-actions">
-              <button class="menu-button primary" data-action="start">
-                <div class="menu-icon">▶</div>
-                <div class="menu-text"><strong>Quick Round</strong><span>Solo table against three distinct bots</span></div>
-                <div class="menu-tag">Solo</div>
-              </button>
-              <button class="menu-button" data-action="rules">
-                <div class="menu-icon">♠</div>
-                <div class="menu-text"><strong>Rules Reference</strong><span>Ranks, combos, passing, and chop rules</span></div>
-                <div class="menu-tag muted">Guide</div>
-              </button>
-              <button class="menu-button" data-action="hotseatSetup">
-                <div class="menu-icon">☻</div>
-                <div class="menu-text"><strong>Hot Seat</strong><span>Pass-and-play for 2–4 people on one phone</span></div>
-                <div class="menu-tag">Local</div>
-              </button>
-              <button class="menu-button" data-action="friendsMenu">
-                <div class="menu-icon">⌁</div>
-                <div class="menu-text"><strong>Play With Friends</strong><span>Create or join a private room-code lobby</span></div>
-                <div class="menu-tag">Room</div>
-              </button>
-              <button class="menu-button" data-action="settingsMenu">
-                <div class="menu-icon">⚙</div>
-                <div class="menu-text"><strong>Settings</strong><span>Sound effects and haptic feedback</span></div>
-                <div class="menu-tag muted">${settings.sound || settings.haptics ? 'On' : 'Off'}</div>
-              </button>
-            </div>
+          <section class="mode-grid" aria-label="Play modes">
+            <button class="mode-tile friends" data-action="friendsMenu"><span class="tile-icon">${uiIcon('users')}</span><span><strong>Friends</strong><small>Private live room</small></span><span class="tile-arrow">›</span></button>
+            <button class="mode-tile" data-action="hotseatSetup"><span class="tile-icon">${uiIcon('device')}</span><span><strong>Hot Seat</strong><small>Share this device</small></span><span class="tile-arrow">›</span></button>
           </section>
 
-          <footer class="menu-footer">
-            <span>${stats.rounds} rounds · ${stats.wins} wins · best streak ${stats.bestStreak}</span>
-            <button class="link-button" data-action="resetStats">Reset stats</button>
-          </footer>
+          <section class="home-lower">
+            <div class="utility-row">
+              <button class="utility-button" data-action="rules">${uiIcon('book')}<span>How to play</span></button>
+              <button class="utility-button" data-action="settingsMenu">${uiIcon('settings')}<span>Settings</span></button>
+            </div>
+            <div class="stats-summary" aria-label="Player statistics">
+              <div><strong>${stats.rounds}</strong><span>Rounds</span></div><i></i>
+              <div><strong>${stats.wins}</strong><span>Wins</span></div><i></i>
+              <div><strong>${stats.bestStreak}</strong><span>Best streak</span></div>
+              <button class="link-button" data-action="resetStats" aria-label="Reset stats">Reset</button>
+            </div>
+          </section>
         </main>`;
     }
 
     function renderHotseatSetup() {
       const count = hotseatConfig.humanCount;
-      const seats = Array.from({ length: 4 }, (_, i) => {
-        const human = i < count;
-        const label = human ? cleanPlayerName(hotseatConfig.playerNames[i], `Player ${i + 1}`) : cpuNames[i - count];
-        const avatar = human ? initialsForName(label, `P${i + 1}`) : ['LN','BA','MI'][i - count];
-        return `<div class="seat-preview-item ${human ? 'human' : 'bot'}"><span class="avatar" style="width:28px;height:28px;border-radius:10px;font-size:11px;">${escapeHtml(avatar)}</span>${escapeHtml(label)}</div>`;
-      }).join('');
+      const maxCpuCount = 4 - count;
+      const cpuCount = Math.min(hotseatConfig.cpuCount, maxCpuCount);
+      const humanSeats = Array.from({ length: count }, (_, i) => {
+        const label = cleanPlayerName(hotseatConfig.playerNames[i], `Player ${i + 1}`);
+        const avatar = initialsForName(label, `P${i + 1}`);
+        return `<div class="seat-preview-item human"><span class="avatar" style="width:28px;height:28px;border-radius:10px;font-size:11px;">${escapeHtml(avatar)}</span>${escapeHtml(label)}</div>`;
+      });
+      const cpuSeats = Array.from({ length: cpuCount }, (_, i) => `<div class="seat-preview-item bot"><span class="avatar" style="width:28px;height:28px;border-radius:10px;font-size:11px;">${escapeHtml(initialsForName(cpuNames[i], `C${i + 1}`))}</span>${escapeHtml(cpuNames[i])} · CPU</div>`);
+      const seats = [...humanSeats, ...cpuSeats].join('');
+      const totalPlayers = count + cpuCount;
 
       const nameInputs = Array.from({ length: count }, (_, i) => {
         const value = hotseatConfig.playerNames[i] || `Player ${i + 1}`;
@@ -3050,21 +3594,24 @@
       }).join('');
 
       return `
-        <main class="screen menu-screen">
-          <section class="brand-block" style="padding-top: 10px;">
-            <button class="icon-btn" data-action="menu" aria-label="Back">‹</button>
-            <div class="eyebrow" style="margin-top:18px;">Pass-and-play</div>
-            <h1 class="screen-title">Hot Seat</h1>
-            <p class="menu-copy">Pass the phone between players. Each turn opens behind a privacy screen so nobody sees another hand.</p>
-          </section>
+        <main class="screen menu-screen detail-screen">
+          ${appBar('Hot Seat')}
+          <section class="screen-intro"><span class="eyebrow">Pass-and-play</span><p class="menu-copy">Pass the phone between players. Every turn opens behind a privacy screen.</p></section>
 
           <section class="menu-card">
             <div class="setup-grid">
               <div class="setup-card">
                 <h3>Human players</h3>
-                <p>Choose how many local people are playing. Empty seats are filled by bots so every round still has four seats.</p>
-                <div class="segmented">
-                  ${[2,3,4].map(n => `<button class="segment-btn ${count === n ? 'active' : ''}" data-action="setHumans" data-count="${n}">${n}</button>`).join('')}
+                <p>Choose how many people share this device. Everyone starts with 7 cards; the rest form the draw stock.</p>
+                <div class="segmented four">
+                  ${[1,2,3,4].map(n => `<button class="segment-btn ${count === n ? 'active' : ''}" data-action="setHumans" data-count="${n}" aria-label="${n} human player${n === 1 ? '' : 's'}">${n}</button>`).join('')}
+                </div>
+              </div>
+              <div class="setup-card">
+                <h3>CPU players</h3>
+                <p>Add up to ${maxCpuCount} CPU ${maxCpuCount === 1 ? 'seat' : 'seats'}, or choose 0 for a human-only table. The table holds four total players.</p>
+                <div class="segmented ${maxCpuCount === 3 ? 'four' : ''}">
+                  ${Array.from({ length: maxCpuCount + 1 }, (_, n) => `<button class="segment-btn ${cpuCount === n ? 'active' : ''}" data-action="setHotseatCpus" data-count="${n}" aria-label="${n} CPU player${n === 1 ? '' : 's'}">${n}</button>`).join('')}
                 </div>
               </div>
               <div class="setup-card">
@@ -3074,13 +3621,13 @@
               </div>
               <div class="setup-card">
                 <h3>Table seats</h3>
-                <p>${count} human${count === 1 ? '' : 's'} · ${4 - count} bot${4 - count === 1 ? '' : 's'}</p>
+                <p>${count} human${count === 1 ? '' : 's'} · ${cpuCount} CPU${cpuCount === 1 ? '' : 's'} · ${totalPlayers}/4 seated</p>
                 <div class="seat-preview">${seats}</div>
               </div>
             </div>
-            <button class="menu-button primary" data-action="startHotseat" style="margin-top:12px;">
-              <div class="menu-icon">▶</div>
-              <div class="menu-text"><strong>Start Hot Seat</strong><span>Deal 13 cards to each seat</span></div>
+            <button class="menu-button primary" data-action="startHotseat" style="margin-top:12px;" ${totalPlayers >= 2 ? '' : 'disabled'}>
+              <div class="menu-icon">${uiIcon('play')}</div>
+              <div class="menu-text"><strong>Start Hot Seat</strong><span>${totalPlayers >= 2 ? `Begin with ${totalPlayers} players` : 'Add a human or CPU opponent'}</span></div>
               <div class="menu-tag">Play</div>
             </button>
           </section>
@@ -3092,13 +3639,9 @@
     function renderFriendsMenu() {
       const linked = multiplayerBackendConfigured();
       return `
-        <main class="screen menu-screen">
-          <section class="brand-block" style="padding-top: 6px;">
-            <button class="icon-btn" data-action="menu" aria-label="Back">‹</button>
-            <div class="eyebrow" style="margin-top:16px;">Private room</div>
-            <h1 class="screen-title">Play With Friends</h1>
-            <p class="menu-copy">Host a private table or join a friend with a room code.</p>
-          </section>
+        <main class="screen menu-screen detail-screen">
+          ${appBar('Friends')}
+          <section class="screen-intro"><span class="eyebrow">Private room</span><p class="menu-copy">Host a private table or join a friend with a room code.</p></section>
 
           <section class="menu-card">
             <div class="setup-grid">
@@ -3112,12 +3655,12 @@
                 </div>
               </div>
               <button class="menu-button primary" data-action="createRoomShell">
-                <div class="menu-icon">＋</div>
+                <div class="menu-icon">${uiIcon('plus')}</div>
                 <div class="menu-text"><strong>Create Room</strong><span>Host a private table for up to 4</span></div>
                 <div class="menu-tag">Host</div>
               </button>
               <button class="menu-button" data-action="joinRoomScreen">
-                <div class="menu-icon">⌁</div>
+                <div class="menu-icon">${uiIcon('login')}</div>
                 <div class="menu-text"><strong>Join Room</strong><span>Enter a friend's room code</span></div>
                 <div class="menu-tag muted">Code</div>
               </button>
@@ -3135,13 +3678,9 @@
     function renderJoinRoom() {
       const code = normalizeRoomCode(multiplayer.joinCode);
       return `
-        <main class="screen menu-screen">
-          <section class="brand-block" style="padding-top: 10px;">
-            <button class="icon-btn" data-action="friendsMenu" aria-label="Back">‹</button>
-            <div class="eyebrow" style="margin-top:18px;">Room code</div>
-            <h1 class="screen-title">Join Room</h1>
-            <p class="menu-copy">Enter the private code your host shared with you.</p>
-          </section>
+        <main class="screen menu-screen detail-screen">
+          ${appBar('Join Room', 'friendsMenu')}
+          <section class="screen-intro"><span class="eyebrow">Room code</span><p class="menu-copy">Enter the private code your host shared with you.</p></section>
 
           <section class="menu-card">
             <div class="setup-grid">
@@ -3160,7 +3699,7 @@
                 <input class="room-input" data-join-code maxlength="6" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${escapeHtml(code)}" placeholder="ABCDE" />
               </div>
               <button class="menu-button primary" data-action="joinRoomShell" ${code.length >= 4 ? '' : 'disabled'}>
-                <div class="menu-icon">▶</div>
+                <div class="menu-icon">${uiIcon('login')}</div>
                 <div class="menu-text"><strong>Join Lobby</strong><span>${code.length >= 4 ? `Connect to ${escapeHtml(code)}` : 'Enter a room code first'}</span></div>
                 <div class="menu-tag">Join</div>
               </button>
@@ -3174,15 +3713,14 @@
       const code = multiplayer.roomCode || '-----';
       const readyCount = multiplayer.seats.filter(s => !s.empty && s.ready).length;
       const playerCount = multiplayer.seats.filter(s => !s.empty).length;
+      const humanCount = multiplayer.seats.filter(s => !s.empty && !s.bot).length;
+      const cpuCount = multiplayer.seats.filter(s => s.bot).length;
+      const maxCpuCount = Math.max(0, Math.min(3, multiplayer.maxBotCount));
       const canStart = multiplayer.connection === 'connected' && multiplayer.isHost && playerCount >= 2 && multiplayer.seats.filter(s => !s.empty).every(s => s.ready);
       return `
-        <main class="screen menu-screen">
-          <section class="brand-block" style="padding-top: 10px;">
-            <button class="icon-btn" data-action="leaveLobby" aria-label="Leave lobby">‹</button>
-            <div class="eyebrow" style="margin-top:18px;">${multiplayer.isHost ? 'Host lobby' : 'Guest lobby'}</div>
-            <h1 class="screen-title">Room Lobby</h1>
-            <p class="menu-copy">Share the room code with up to three friends, then everyone marks ready. Bots fill any open seats when the host starts.</p>
-          </section>
+        <main class="screen menu-screen detail-screen lobby-screen">
+          ${appBar('Room Lobby', 'leaveLobby')}
+          <section class="screen-intro"><span class="eyebrow">${multiplayer.isHost ? 'Host lobby' : 'Guest lobby'}</span><p class="menu-copy">Share the code, ready your seat, then start the four-round match.</p></section>
 
           <section class="menu-card">
             <div class="setup-grid">
@@ -3191,25 +3729,33 @@
                 <h3>Room code</h3>
                 <div class="room-code-card"><div><div class="room-code">${escapeHtml(code)}</div><div class="room-code-label">Private table code</div></div></div>
                 <div class="secondary-actions">
-                  <button class="action-btn" data-action="copyRoomCode">Copy Code</button>
-                  <button class="action-btn" data-action="shareRoomCode">Share</button>
+                  <button class="action-btn" data-action="copyRoomCode">${uiIcon('copy')} Copy Code</button>
+                  <button class="action-btn" data-action="shareRoomCode">${uiIcon('share')} Share</button>
                 </div>
               </div>
               <div class="setup-card">
                 <h3>Players</h3>
-                <p>${playerCount}/4 seated · ${readyCount}/${Math.max(playerCount, 1)} ready</p>
+                <p>${humanCount} human${humanCount === 1 ? '' : 's'} · ${cpuCount} CPU${cpuCount === 1 ? '' : 's'} · ${readyCount}/${Math.max(playerCount, 1)} ready</p>
                 <div class="lobby-list">${multiplayer.seats.map(renderLobbySeat).join('')}</div>
               </div>
+              <div class="setup-card">
+                <h3>CPU players</h3>
+                <p>${multiplayer.isHost ? `Choose 0–${maxCpuCount}. Friends who join automatically reduce the available CPU seats.` : 'The host controls CPU seats. A room can also stay human-only.'}</p>
+                ${multiplayer.isHost ? `<div class="segmented ${maxCpuCount === 3 ? 'four' : ''}">
+                  ${Array.from({ length: maxCpuCount + 1 }, (_, n) => `<button class="segment-btn ${cpuCount === n ? 'active' : ''}" data-action="setRoomCpus" data-count="${n}" aria-label="${n} CPU player${n === 1 ? '' : 's'}">${n}</button>`).join('')}
+                </div>` : ''}
+              </div>
+              <div class="lobby-action-dock">
               <button class="menu-button ${multiplayer.ready ? '' : 'primary'}" data-action="toggleReady">
-                <div class="menu-icon">${multiplayer.ready ? '✓' : '○'}</div>
+                <div class="menu-icon">${uiIcon(multiplayer.ready ? 'check' : 'circle')}</div>
                 <div class="menu-text"><strong>${multiplayer.ready ? 'Ready' : 'Mark Ready'}</strong><span>${multiplayer.ready ? 'Tap again to unready' : 'Lock your seat before the host starts'}</span></div>
                 <div class="menu-tag">Seat</div>
               </button>
               <button class="menu-button primary" data-action="startNetworkMatch" ${canStart ? '' : 'disabled'}>
-                <div class="menu-icon">▶</div>
-                <div class="menu-text"><strong>Start Match</strong><span>${canStart ? 'Deal cards · bots fill open seats' : 'Host needs 2+ ready players'}</span></div>
+                <div class="menu-icon">${uiIcon('play')}</div>
+                <div class="menu-text"><strong>Start Match</strong><span>${canStart ? `Deal among ${playerCount} players · four rounds` : 'Host needs 2+ ready players'}</span></div>
                 <div class="menu-tag ${canStart ? '' : 'muted'}">Start</div>
-              </button>
+              </button></div>
             </div>
           </section>
           <footer class="menu-footer"><span>${multiplayer.log[0] ? escapeHtml(multiplayer.log[0]) : 'Lobby initialized'}</span><button class="link-button" data-action="leaveLobby">Leave lobby</button></footer>
@@ -3220,11 +3766,12 @@
       const classes = ['lobby-seat'];
       if (seat.self) classes.push('self');
       if (seat.empty) classes.push('empty');
-      const sub = seat.empty ? 'Waiting for player' : `${seat.host ? 'Host' : 'Player'} · ${seat.connected ? 'present' : 'not connected'}`;
+      if (seat.bot) classes.push('bot');
+      const sub = seat.empty ? 'Waiting for player' : seat.bot ? 'CPU player · automatic' : `${seat.host ? 'Host' : 'Player'} · ${seat.connected ? 'present' : 'not connected'}`;
       return `<div class="${classes.join(' ')}">
         <div class="avatar">${escapeHtml(seat.avatar)}</div>
         <div><strong>${escapeHtml(seat.name)}</strong><span>${escapeHtml(sub)}</span></div>
-        <div class="ready-pill ${seat.ready ? 'ready' : ''}">${seat.ready ? 'Ready' : (seat.empty ? 'Open' : 'Wait')}</div>
+        <div class="ready-pill ${seat.ready ? 'ready' : ''}">${seat.bot ? 'CPU' : (seat.ready ? 'Ready' : (seat.empty ? 'Open' : 'Wait'))}</div>
       </div>`;
     }
 
@@ -3263,9 +3810,11 @@
         return { ok: false, reason: active ? `Waiting for ${active.name}` : 'Waiting for turn' };
       }
       if (!cards.length) return { ok: false, reason: currentCombo ? `Beat ${comboDescription(currentCombo)}` : 'Select a lead play' };
-      const combo = detectCombo(cards);
+      const combo = detectCombo(cards, state.round);
       if (!combo) return { ok: false, reason: 'Not a legal combo' };
-      if (state.openingRequired && !cards.some(c => c.id === '3S')) return { ok: false, combo, reason: 'Opening play must include 3♠' };
+      if (state.openingRequired && !cards.some(c => c.id === state.openingCardId)) {
+        return { ok: false, combo, reason: `Opening play must include ${openingCardLabel(state.openingCardId)}` };
+      }
       if (!canBeat(combo, currentCombo)) return { ok: false, combo, reason: currentCombo ? `Must beat ${comboDescription(currentCombo)}` : 'Cannot lead with this' };
       return { ok: true, combo, reason: comboDescription(combo) };
     }
@@ -3297,7 +3846,7 @@
         ? `Match paused while ${active.name} reconnects.`
         : pile
           ? `${pile.playerName || 'Last player'} controls the pile`
-          : (state && state.openingRequired ? 'Opening lead must include 3♠.' : 'Lead with any legal combo.');
+          : (state && state.openingRequired ? `Opening lead must include ${openingCardLabel(state.openingCardId)}.` : 'Lead with any legal combo.');
 
       const pileCards = pile ? pile.cards : null;
       const pileKey = pileCards ? pileCards.map(c => c.id).sort().join(',') : '';
@@ -3324,12 +3873,14 @@
       dealtHandOwners.add(multiplayer.seat);
 
       return `
-        <main class="screen game-screen">
+        <main class="screen game-screen" data-round="${state ? state.round : 1}">
           <header class="top-bar">
-            <button class="icon-btn" data-action="leaveLobby" aria-label="Leave">‹</button>
-            <div class="game-title-small"><strong>13 · Friends</strong><span>Room ${escapeHtml(multiplayer.roomCode || '-----')} · ${escapeHtml(statusLine)}</span></div>
-            <button class="score-pill" data-action="copyRoomCode" aria-label="Room code">${escapeHtml(multiplayer.roomCode || 'Room')}</button>
+            <button class="icon-btn" data-action="leaveLobby" aria-label="Leave">${uiIcon('arrowLeft')}</button>
+            <div class="game-title-small"><strong>3s & 7s · Friends</strong><span>Round ${state ? state.round : '—'}/4 · ${escapeHtml(statusLine)}</span></div>
+            <button class="score-pill room-pill" data-action="copyRoomCode" aria-label="Copy room code">${uiIcon('copy')}<span>${escapeHtml(multiplayer.roomCode || 'Room')}</span></button>
           </header>
+
+          ${suitHierarchy(state ? state.round : 1, state ? state.openingAvailable !== false : true)}
 
           <section class="opponents">
             ${players.filter(p => p.seat !== multiplayer.seat).map(p => renderNetworkSeat(p, state && state.activeSeat === p.seat, turnJustChanged && state && state.activeSeat === p.seat)).join('')}
@@ -3337,39 +3888,41 @@
 
           <section class="table-zone">
             <div class="round-status">
-              <div class="status-copy"><strong>${roundOver ? 'Round complete' : activeDisconnected ? `${escapeHtml(activeName)} disconnected` : `${escapeHtml(activeName)}'s turn`}</strong><span>${escapeHtml(centerSub)}</span></div>
+              <div class="status-copy"><strong>${roundOver ? 'Round complete' : activeDisconnected ? `${escapeHtml(activeName)} disconnected` : `${escapeHtml(activeName)}'s turn`}</strong><span>Stock ${state && Number.isInteger(state.drawCount) ? state.drawCount : 0} · ${escapeHtml(centerSub)}</span></div>
               <div class="combo-chip">${pile ? escapeHtml(pile.label) : 'Open Lead'}</div>
             </div>
             <div class="pile-wrap">
-              ${pileCards ? `<div class="played-cards">${pileCards.map((c, i) => renderCard(c, { played: true, enter: pileIsNew, delayIndex: i })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${state && state.openingRequired ? 'Opening play must include 3♠.' : 'Lead with any legal combo.'}</span></div>`}
+              ${pileCards ? `<div class="played-cards">${pileCards.map((c, i) => renderCard(c, { played: true, enter: pileIsNew, delayIndex: i })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${state && state.openingRequired ? `Opening play must include ${openingCardLabel(state.openingCardId)}.` : 'Lead with any legal combo.'}</span></div>`}
             </div>
             ${resultRows}
-            <div class="log-strip">${(state && state.log ? state.log : multiplayer.log).slice(0, 8).map(item => `<div class="log-item">${escapeHtml(item)}</div>`).join('')}</div>
+            <div class="log-strip" aria-live="polite"><span class="ticker-dot"></span>${(state && state.log ? state.log : multiplayer.log).slice(0, 1).map(item => `<div class="log-item">${escapeHtml(item)}</div>`).join('')}</div>
           </section>
 
           <section class="player-panel${turnJustChanged && myTurn ? ' turn-start' : ''}">
             <div class="player-head">
-              <div><strong>${escapeHtml(me ? me.name : 'Your')} hand</strong> <span>${hand.length} cards · ${sortModeLabel()} · ${escapeHtml(handCopy)}</span></div>
+              <div><strong>${escapeHtml(me ? me.name : 'Your')} hand</strong> <span>${hand.length} cards${state && me && state.dealerSeat === me.seat ? ' · dealer' : ''} · ${sortModeLabel()} · ${escapeHtml(handCopy)}</span></div>
               <div class="validation ${evalResult.ok ? 'ok' : (selectedCount ? 'bad' : '')}">${escapeHtml(evalResult.reason)}</div>
             </div>
             <div class="hand-scroll">
-              <div class="hand-row">${sortCards(hand, sortMode).map((c, i) => renderCard(c, { selected: selected.has(c.id), selectable: myTurn && !roundOver, ghosted: !myTurn && !roundOver, dealt: isDealing, delayIndex: i })).join('')}</div>
+              <div class="hand-row">${sortCards(hand, sortMode, state ? state.round : 1).map((c, i) => renderCard(c, { selected: selected.has(c.id), selectable: myTurn && !roundOver, ghosted: !myTurn && !roundOver, dealt: isDealing, delayIndex: i })).join('')}</div>
             </div>
           </section>
 
           ${roundOver ? `
           <nav class="action-bar between-rounds">
             <button class="action-btn" data-action="leaveLobby">Leave</button>
-            ${multiplayer.isHost
+            ${state && state.matchOver
+              ? `<button class="action-btn" disabled>Match complete</button>`
+              : multiplayer.isHost
               ? `<button class="action-btn play" data-action="nextRound" ${actionLock ? 'disabled' : ''}>Next Round</button>`
               : `<button class="action-btn" disabled>Waiting for the host…</button>`}
           </nav>` : `
           <nav class="action-bar">
-            <button class="action-btn" data-action="copyRoomCode">Code</button>
-            <button class="action-btn" data-action="sort">Sort</button>
-            <button class="action-btn" data-action="networkHint" ${myTurn ? '' : 'disabled'}>Hint</button>
-            <button class="action-btn pass" data-action="networkPass" ${passDisabled ? 'disabled' : ''}>Pass</button>
-            <button class="action-btn play" data-action="networkPlay" ${playDisabled ? 'disabled' : ''}>Play</button>
+            <button class="action-btn utility-action" data-action="copyRoomCode">${uiIcon('copy')}<span>Code</span></button>
+            <button class="action-btn utility-action" data-action="sort"><span>Sort</span></button>
+            <button class="action-btn utility-action" data-action="networkHint" ${myTurn ? '' : 'disabled'}>${uiIcon('spark')}<span>Hint</span></button>
+            <button class="action-btn pass" data-action="networkPass" ${passDisabled ? 'disabled' : ''}>Pass + Draw</button>
+            <button class="action-btn play" data-action="networkPlay" ${playDisabled ? 'disabled' : ''}>${uiIcon('play')} Play</button>
           </nav>`}
         </main>`;
     }
@@ -3378,23 +3931,31 @@
       const flourish = consumeRoundEndFlourish();
       const wasWin = lastRoundEndWasWin;
       const players = state.players || [];
+      if (state.matchOver) {
+        const winners = new Set(state.winners || []);
+        const rows = (state.finalStandings || []).map((seat, i) => {
+          const p = players.find(player => player.seat === seat) || { name: `Seat ${seat}`, score: 0, placementHistory: [] };
+          return `<div class="result-row ${winners.has(seat) ? 'winner' : ''}"><span class="placement-mark">${winners.has(seat) ? uiIcon('crown') : i + 1}</span><strong>${escapeHtml(p.name)}<small>${(p.placementHistory || []).map(ordinal).join(' · ')}</small></strong><span class="score-delta">${p.score}<small>total</small></span></div>`;
+        }).join('');
+        return `<section class="network-results${flourish && wasWin ? ' round-end' : ''}"><span class="eyebrow">Final standings</span><div class="result-list">${rows}</div></section>`;
+      }
       const rows = (state.placements || []).map((seat, i) => {
         const p = players.find(player => player.seat === seat) || { name: `Seat ${seat}`, score: 0 };
-        return resultRow(i, p.name, SCORE_BY_PLACE[i] || 0, flourish);
+        return resultRow(i, p.name, SCORE_BY_PLACE[i] || 0, flourish, p.score);
       }).join('');
-      return `<div class="result-list${flourish && wasWin ? ' round-end' : ''}" style="margin:10px 0 0;">${rows}</div>`;
+      return `<section class="network-results${flourish && wasWin ? ' round-end' : ''}"><span class="eyebrow">Round ${state.round} scored</span><div class="result-list">${rows}</div>${state.round < 4 ? `<div class="next-round-preview"><span>Next round</span>${suitHierarchy(state.round + 1)}</div>` : ''}</section>`;
     }
 
     // The single-place-index-0 result row gets the winner treatment.
     // `flourish` gates the one-shot celebratory shimmer to the exact
     // render where the round actually just ended, not every incidental
     // re-render of an already-open results view.
-    function resultRow(placeIndex, name, points, flourish) {
+    function resultRow(placeIndex, name, points, flourish, total = null) {
       const isWinner = placeIndex === 0;
       const classes = ['result-row'];
       if (isWinner) classes.push('winner');
       if (isWinner && flourish) classes.push('winner-flourish');
-      return `<div class="${classes.join(' ')}"><strong>${isWinner ? '👑 ' : ''}${ordinal(placeIndex + 1)} · ${escapeHtml(name)}</strong><span>${points >= 0 ? '+' : ''}${points} pts</span></div>`;
+      return `<div class="${classes.join(' ')}"><span class="placement-mark">${isWinner ? uiIcon('crown') : placeIndex + 1}</span><strong>${escapeHtml(name)}<small>${ordinal(placeIndex + 1)} place</small></strong><span class="score-delta">+${points}<small>${total === null ? 'points' : `${total} total`}</small></span></div>`;
     }
 
     function renderNetworkSeat(p, active, justActivated = false) {
@@ -3409,12 +3970,13 @@
         : p.type !== 'bot' && p.connected === false
           ? 'Disconnected'
           : p.passed ? 'Passed' : `${p.cardCount} cards`;
+      const dealerStatus = getNetworkState() && getNetworkState().dealerSeat === p.seat ? `Dealer · ${status}` : status;
       const miniCount = Math.min(p.cardCount || 0, 7);
       return `
         <div class="${classes.join(' ')}">
           <div class="seat-head">
             <div class="avatar">${escapeHtml(p.avatar || initialsForName(p.name, 'P'))}</div>
-            <div class="seat-name"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(status)}</span></div>
+            <div class="seat-name"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(dealerStatus)}</span></div>
           </div>
           ${renderSeatLastPlay(p.lastPlay, miniCount)}
         </div>`;
@@ -3445,7 +4007,7 @@
     function renderHandoff() {
       const active = activePlayer();
       const currentLead = game.currentLead && game.currentLead.combo;
-      const prompt = game.openingRequired ? 'Opening play must include 3♠.' : currentLead ? `Beat ${comboDescription(currentLead)} or pass.` : 'You control the pile. Lead any legal combo.';
+      const prompt = game.openingRequired ? `Opening play must include ${openingCardLabel(game.openingCardId)}.` : currentLead ? `Beat ${comboDescription(currentLead)} or pass and draw.` : 'You control the pile. Lead any legal combo.';
       return `
         <main class="handoff-screen">
           <section class="handoff-card">
@@ -3454,7 +4016,7 @@
             <h1>${escapeHtml(active.name)}'s turn</h1>
             <p>Pass the phone to ${escapeHtml(active.name)}. When they are ready, reveal their hand and continue the round.</p>
             <button class="menu-button primary" data-action="revealHand" style="margin-top:10px;">
-              <div class="menu-icon">👁</div>
+              <div class="menu-icon">${uiIcon('eye')}</div>
               <div class="menu-text"><strong>Reveal Hand</strong><span>${escapeHtml(prompt)}</span></div>
               <div class="menu-tag">Ready</div>
             </button>
@@ -3465,24 +4027,28 @@
 
     function renderRulesScreen() {
       return `
-        <main class="screen menu-screen">
-          <section class="brand-block" style="padding-top: 10px;">
-            <button class="icon-btn" data-action="menu" aria-label="Back">‹</button>
-            <h1 class="screen-title">Rules</h1>
-            <p class="menu-copy">This build uses a clean common Thirteen / Tiến Lên ruleset tuned for fast digital play.</p>
-          </section>
+        <main class="screen menu-screen detail-screen">
+          ${appBar('Rules')}
+          <section class="screen-intro"><p class="menu-copy">Get rid of your cards first. Rank is compared before each round's rotating suit strength.</p></section>
           <section class="menu-card">
             <div class="rules-list">
-              ${ruleRow('Rank order', '3 lowest → 2 highest')}
-              ${ruleRow('Suit order', '♠ < ♣ < ♦ < ♥')}
-              ${ruleRow('Opening lead', 'Must include 3♠')}
-              ${ruleRow('Valid plays', 'Single, pair, triple, straight, four, pair run')}
-              ${ruleRow('Passing', 'Passed players wait until the pile clears')}
-              ${ruleRow('Chops', 'Bombs can beat 2s')}
-              ${ruleRow('No 2s in runs', 'Straights and pair runs stop at A')}
+              ${ruleRow('Starting hand', 'Deal 7 cards to every player; the remaining cards form the stock')}
+              ${ruleRow('Table setup', 'Play with 2–4 total players; Hot Seat and private-room hosts may fill open seats with 0–3 CPUs')}
+              ${ruleRow('Rank order', '2 lowest → 3 → … → K → A highest')}
+              ${ruleRow('Round 1', '♠ < ♣ < ♦ < ♥ · opening card 7♠')}
+              ${ruleRow('Round 2', '♥ < ♠ < ♣ < ♦ · opening card 7♥')}
+              ${ruleRow('Round 3', '♦ < ♥ < ♠ < ♣ · opening card 7♦')}
+              ${ruleRow('Round 4', '♣ < ♦ < ♥ < ♠ · opening card 7♣')}
+              ${ruleRow('First lead', 'If the opening 7 was dealt, its holder must lead it; otherwise the player left of the dealer leads any combo')}
+              ${ruleRow('Dealer', 'The last seat deals Round 1, then the dealer advances one seat each round')}
+              ${ruleRow('Valid plays', 'Single, same-rank pair, same-rank triple, or exactly 3-card straight')}
+              ${ruleRow('Responses', 'Same play type; rank first, then the relevant high suit')}
+              ${ruleRow('Passing', 'Draw exactly 1 card from the stock, then sit out until the pile clears')}
+              ${ruleRow('Scoring', 'Each round: 1st 4, 2nd 3, 3rd 2, 4th 1')}
+              ${ruleRow('Final ties', 'Most 1sts, then 2nds, then 3rds; otherwise shared')}
             </div>
             <button class="menu-button primary" data-action="start" style="margin-top:10px;">
-              <div class="menu-icon">▶</div>
+              <div class="menu-icon">${uiIcon('play')}</div>
               <div class="menu-text"><strong>Play a Round</strong><span>Learn fastest by playing</span></div>
               <div class="menu-tag">Start</div>
             </button>
@@ -3493,21 +4059,18 @@
 
     function renderSettingsScreen() {
       return `
-        <main class="screen menu-screen">
-          <section class="brand-block" style="padding-top: 10px;">
-            <button class="icon-btn" data-action="menu" aria-label="Back">‹</button>
-            <h1 class="screen-title">Settings</h1>
-            <p class="menu-copy">Sound and haptics apply everywhere -- solo, hot seat, and online.</p>
-          </section>
+        <main class="screen menu-screen detail-screen">
+          ${appBar('Settings')}
+          <section class="screen-intro"><p class="menu-copy">Sound and haptics apply to solo, hot seat, and online play.</p></section>
           <section class="menu-card">
             <div class="menu-actions">
               <button class="menu-button ${settings.sound ? 'primary' : ''}" data-action="toggleSound">
-                <div class="menu-icon">${settings.sound ? '🔊' : '🔇'}</div>
+                <div class="menu-icon">${uiIcon(settings.sound ? 'volume' : 'volumeOff')}</div>
                 <div class="menu-text"><strong>Sound Effects</strong><span>Card taps, plays, and round results</span></div>
                 <div class="menu-tag ${settings.sound ? '' : 'muted'}">${settings.sound ? 'On' : 'Off'}</div>
               </button>
               <button class="menu-button ${settings.haptics ? 'primary' : ''}" data-action="toggleHaptics">
-                <div class="menu-icon">${settings.haptics ? '📳' : '📴'}</div>
+                <div class="menu-icon">${uiIcon('vibration')}</div>
                 <div class="menu-text"><strong>Haptics</strong><span>Vibration feedback on supported devices</span></div>
                 <div class="menu-tag ${settings.haptics ? '' : 'muted'}">${settings.haptics ? 'On' : 'Off'}</div>
               </button>
@@ -3561,12 +4124,14 @@
       if (handOwner) dealtHandOwners.add(handOwnerIndex);
 
       return `
-        <main class="screen game-screen">
+        <main class="screen game-screen" data-round="${game.round}">
           <header class="top-bar">
-            <button class="icon-btn" data-action="confirmMenu" aria-label="Exit">‹</button>
-            <div class="game-title-small"><strong>13 · ${modeLabel}</strong><span>Round ${game.round} · ${game.lastMoveText}</span></div>
-            <button class="score-pill" data-action="openResult" aria-label="Score">${scoreLabel}</button>
+            <button class="icon-btn" data-action="confirmMenu" aria-label="Exit">${uiIcon('arrowLeft')}</button>
+            <div class="game-title-small"><strong>3s & 7s · ${modeLabel}</strong><span>Round ${game.round}/4 · ${game.lastMoveText}</span></div>
+            <button class="score-pill" data-action="openResult" aria-label="Open score">${uiIcon('trophy')}<span>${scoreLabel}</span></button>
           </header>
+
+          ${suitHierarchy(game.round, game.openingAvailable !== false)}
 
           <section class="opponents ${seats.length === 4 ? 'four' : ''}">
             ${seats.map(({ p, i }) => renderSeat(p, i, turnJustChanged && game.activeIndex === i)).join('')}
@@ -3574,34 +4139,34 @@
 
           <section class="table-zone">
             <div class="round-status">
-              <div class="status-copy"><strong>${activeStatusSafe}</strong><span>${centerBySafe}</span></div>
+              <div class="status-copy"><strong>${activeStatusSafe}</strong><span>Stock ${Array.isArray(game.drawPile) ? game.drawPile.length : 0} · ${centerBySafe}</span></div>
               <div class="combo-chip">${centerLabel}</div>
             </div>
             <div class="pile-wrap">
-              ${pileCards ? `<div class="played-cards">${pileCards.map((c, i) => renderCard(c, { played: true, enter: pileIsNew, delayIndex: i })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${game.openingRequired ? 'Opening play must include 3♠.' : 'Lead with any legal combo.'}</span></div>`}
+              ${pileCards ? `<div class="played-cards">${pileCards.map((c, i) => renderCard(c, { played: true, enter: pileIsNew, delayIndex: i })).join('')}</div>` : `<div class="empty-pile"><strong>No active pile</strong><span>${game.openingRequired ? `Opening play must include ${openingCardLabel(game.openingCardId)}.` : 'Lead with any legal combo.'}</span></div>`}
             </div>
-            <div class="log-strip">${game.log.slice(0, 8).map(item => `<div class="log-item">${escapeHtml(item)}</div>`).join('')}</div>
+            <div class="log-strip" aria-live="polite"><span class="ticker-dot"></span>${game.log.slice(0, 1).map(item => `<div class="log-item">${escapeHtml(item)}</div>`).join('')}</div>
           </section>
 
           <section class="player-panel${turnJustChanged && isHumanTurn ? ' turn-start' : ''}">
             ${handOwner ? `
               <div class="player-head">
-                <div><strong>${escapeHtml(handOwner.name)}'s hand</strong> <span>${handOwner.hand.length} cards · ${sortModeLabel()}</span></div>
+                <div><strong>${escapeHtml(handOwner.name)}'s hand</strong> <span>${handOwner.hand.length} cards${handOwnerIndex === game.dealerIndex ? ' · dealer' : ''} · ${sortModeLabel()}</span></div>
                 <div class="validation ${evalResult.ok ? 'ok' : (selectedCount ? 'bad' : '')}">${escapeHtml(evalResult.reason)}</div>
               </div>
               <div class="hand-scroll">
                 <div class="hand-row">
-                  ${sortCards(handOwner.hand, sortMode).map((c, i) => renderCard(c, { selected: selected.has(c.id), selectable: isHumanTurn, ghosted: !isHumanTurn && !game.roundOver, dealt: isDealing, delayIndex: i })).join('')}
+                  ${sortCards(handOwner.hand, sortMode, game.round).map((c, i) => renderCard(c, { selected: selected.has(c.id), selectable: isHumanTurn, ghosted: !isHumanTurn && !game.roundOver, dealt: isDealing, delayIndex: i })).join('')}
                 </div>
               </div>` : `
               <div class="hidden-hand-panel"><div><strong>Hands hidden</strong><span>${active && active.type === 'bot' ? `${escapeHtml(active.name)} is playing automatically.` : 'Reveal the active player hand to continue.'}</span></div></div>`}
           </section>
 
           <nav class="action-bar">
-            <button class="action-btn" data-action="hint" ${isHumanTurn ? '' : 'disabled'}>Hint</button>
-            <button class="action-btn" data-action="sort" ${handOwner ? '' : 'disabled'}>Sort</button>
-            <button class="action-btn pass" data-action="pass" ${passDisabled ? 'disabled' : ''}>Pass</button>
-            <button class="action-btn play" data-action="play" ${playDisabled ? 'disabled' : ''}>Play</button>
+            <button class="action-btn utility-action" data-action="hint" ${isHumanTurn ? '' : 'disabled'}>${uiIcon('spark')}<span>Hint</span></button>
+            <button class="action-btn utility-action" data-action="sort" ${handOwner ? '' : 'disabled'}><span>Sort</span></button>
+            <button class="action-btn pass" data-action="pass" ${passDisabled ? 'disabled' : ''}>Pass + Draw</button>
+            <button class="action-btn play" data-action="play" ${playDisabled ? 'disabled' : ''}>${uiIcon('play')} Play</button>
           </nav>
         </main>`;
     }
@@ -3612,7 +4177,8 @@
       if (justActivated) classes.push('turn-start');
       if (p.passed) classes.push('passed');
       if (p.finished) classes.push('finished');
-      const status = p.finished ? ordinal(p.place) : p.passed ? 'Passed' : `${p.hand.length} cards`;
+      const baseStatus = p.finished ? ordinal(p.place) : p.passed ? 'Passed' : `${p.hand.length} cards`;
+      const status = game.dealerIndex === index ? `Dealer · ${baseStatus}` : baseStatus;
       const miniCount = Math.min(p.hand.length, 7);
       return `
         <div class="${classes.join(' ')}">
@@ -3680,23 +4246,32 @@
     function resultModal() {
       const flourish = consumeRoundEndFlourish();
       const wasWin = lastRoundEndWasWin;
-      const rows = game.placements.map((idx, i) => resultRow(i, game.players[idx].name, SCORE_BY_PLACE[i] || 0, flourish)).join('');
+      const rows = game.placements.map((idx, i) => resultRow(i, game.players[idx].name, SCORE_BY_PLACE[i] || 0, flourish, game.players[idx].score)).join('');
       const winner = game.players[game.placements[0]];
       const soloWon = game.mode === 'solo' && game.placements[0] === 0;
-      const title = game.mode === 'solo'
-        ? (soloWon ? 'You went out first.' : `${escapeHtml(winner.name)} took the round.`)
-        : `${escapeHtml(winner.name)} went out first.`;
-      const copy = game.mode === 'hotseat'
-        ? 'Hot Seat round complete. Keep the phone moving and start the next deal when the table is ready.'
-        : (soloWon ? 'Clean finish. Your streak continues.' : 'The table punished one slow hand. Reset, sort tighter, and save power cards for key turns.');
-      return `<div class="modal-backdrop"><section class="modal${flourish && wasWin ? ' round-end' : ''}">
-        <div class="eyebrow">${game.mode === 'hotseat' ? 'Hot Seat' : 'Round'} complete</div>
+      const winnerNames = game.matchOver ? game.winners.map(player => player.name) : [];
+      const title = game.matchOver
+        ? (winnerNames.length === 1 ? `${escapeHtml(winnerNames[0])} wins 3s & 7s!` : `${winnerNames.map(escapeHtml).join(' & ')} share the win!`)
+        : (game.mode === 'solo'
+          ? (soloWon ? 'You went out first.' : `${escapeHtml(winner.name)} took the round.`)
+          : `${escapeHtml(winner.name)} went out first.`);
+      const copy = game.matchOver
+        ? 'All four rounds are complete. Final ties use 1st-place finishes, then 2nds, then 3rds.'
+        : `Round ${game.round} complete. The suit order rotates for the next deal.`;
+      const finalRows = game.matchOver
+        ? game.finalStandings.map((player, i) => `<div class="result-row ${game.winners.includes(player) ? 'winner' : ''}"><span class="placement-mark">${game.winners.includes(player) ? uiIcon('crown') : i + 1}</span><strong>${escapeHtml(player.name)}<small>${player.placementHistory.map(ordinal).join(' · ')}</small></strong><span class="score-delta">${player.score}<small>total</small></span></div>`).join('')
+        : rows;
+      return `<div class="modal-backdrop"><section class="modal result-sheet${game.matchOver ? ' final-sheet' : ''}${flourish && wasWin ? ' round-end' : ''}">
+        <div class="sheet-handle" aria-hidden="true"></div><div class="eyebrow">${game.matchOver ? 'Final standings' : `Round ${game.round} scored`}</div>
         <h2>${title}</h2>
         <p>${copy}</p>
-        <div class="result-list">${rows}</div>
+        <div class="result-list">${finalRows}</div>
+        ${!game.matchOver && game.round < 4 ? `<div class="next-round-preview"><span>Next round · low to high</span>${suitHierarchy(game.round + 1)}</div>` : ''}
         <div class="modal-actions">
           <button class="action-btn" data-action="menu">Menu</button>
-          <button class="action-btn play" data-action="startSameMode">Next Round</button>
+          ${game.matchOver
+            ? '<button class="action-btn play" data-action="startSameMode">New Match</button>'
+            : '<button class="action-btn play" data-action="startSameMode">Next Round</button>'}
         </div>
         <div class="small-note">Stats: ${stats.rounds} total rounds · ${stats.wins} solo wins · current solo streak ${stats.streak}</div>
       </section></div>`;
@@ -3704,6 +4279,7 @@
 
     function exitModal() {
       return `<div class="modal-backdrop"><section class="modal">
+        <div class="sheet-handle" aria-hidden="true"></div>
         <h2>Leave this round?</h2>
         <p>Your current hand will be discarded. This build uses quick rounds, so there is no mid-hand save yet.</p>
         <div class="modal-actions">
@@ -3715,9 +4291,10 @@
 
     function scoreModal() {
       const rows = game.players.map(p => `<div class="result-row"><strong>${escapeHtml(p.name)}</strong><span>${p.score >= 0 ? '+' : ''}${p.score} pts · ${p.hand.length} cards</span></div>`).join('');
-      return `<div class="modal-backdrop"><section class="modal">
+      return `<div class="modal-backdrop"><section class="modal score-sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
         <h2>Table score</h2>
-        <p>Round placement determines points: 1st +3, 2nd +1, 3rd 0, 4th −2.</p>
+        <p>Round placement points: 1st 4, 2nd 3, 3rd 2, 4th 1. Match round ${game.round}/4.</p>
         <div class="result-list">${rows}</div>
         <div class="modal-actions"><button class="action-btn play wide" data-action="closeModal">Back to table</button></div>
       </section></div>`;
@@ -3801,8 +4378,14 @@
 
     function handleAction(action, event) {
       if (action === 'start') return startNewGame('solo');
-      if (action === 'startHotseat') return startNewGame('hotseat');
-      if (action === 'startSameMode') return startNewGame(game && game.mode === 'hotseat' ? 'hotseat' : 'solo');
+      if (action === 'startHotseat') {
+        if (hotseatConfig.humanCount + hotseatConfig.cpuCount < 2) return showToast('Add at least one more human or CPU player.');
+        return startNewGame('hotseat');
+      }
+      if (action === 'startSameMode') {
+        if (game && game.roundOver && !game.matchOver) return startNextLocalRound();
+        return startNewGame(game && game.mode === 'hotseat' ? 'hotseat' : 'solo');
+      }
       if (action === 'hotseatSetup') { screen = 'hotseatSetup'; modal = null; game = null; selected.clear(); render(); return; }
       if (action === 'friendsMenu') { screen = 'friendsMenu'; modal = null; game = null; selected.clear(); render(); return; }
       if (action === 'joinRoomScreen') { saveMultiplayerName(); screen = 'joinRoom'; modal = null; render(); return; }
@@ -3813,7 +4396,27 @@
       if (action === 'shareRoomCode') return shareRoomCode();
       if (action === 'startNetworkMatch') return startNetworkMatch();
       if (action === 'leaveLobby') return leaveMultiplayerRoom();
-      if (action === 'setHumans') { const btn = event && event.target.closest('[data-count]'); if (btn) { hotseatConfig.humanCount = Number(btn.dataset.count); for (let i = 0; i < 4; i++) hotseatConfig.playerNames[i] = hotseatConfig.playerNames[i] || `Player ${i + 1}`; } render(); return; }
+      if (action === 'setHumans') {
+        const btn = event && (event.currentTarget || event.target?.closest('[data-count]'));
+        if (btn) {
+          hotseatConfig.humanCount = Number(btn.dataset.count);
+          hotseatConfig.cpuCount = Math.min(hotseatConfig.cpuCount, 4 - hotseatConfig.humanCount);
+          for (let i = 0; i < 4; i++) hotseatConfig.playerNames[i] = hotseatConfig.playerNames[i] || `Player ${i + 1}`;
+        }
+        render();
+        return;
+      }
+      if (action === 'setHotseatCpus') {
+        const btn = event && (event.currentTarget || event.target?.closest('[data-count]'));
+        if (btn) hotseatConfig.cpuCount = Math.max(0, Math.min(4 - hotseatConfig.humanCount, Number(btn.dataset.count)));
+        render();
+        return;
+      }
+      if (action === 'setRoomCpus') {
+        const btn = event && (event.currentTarget || event.target?.closest('[data-count]'));
+        if (btn) setRoomBotCount(Number(btn.dataset.count));
+        return;
+      }
       if (action === 'revealHand') { if (game) { game.handOffRequired = false; selected.clear(); render(); } return; }
       if (action === 'rules') { screen = 'rules'; modal = null; render(); return; }
       if (action === 'settingsMenu') { screen = 'settings'; modal = null; render(); return; }
@@ -3872,7 +4475,7 @@
     function cycleSort() {
       sortMode = sortMode === 'rank' ? 'combo' : sortMode === 'combo' ? 'suit' : 'rank';
       const owner = getHandOwner();
-      if (owner) owner.hand = sortCards(owner.hand, sortMode);
+      if (owner) owner.hand = sortCards(owner.hand, sortMode, game ? game.round : 1);
       showToast(`Sorted by ${sortMode === 'combo' ? 'combo groups' : sortMode}.`);
       render();
     }
@@ -3881,7 +4484,12 @@
       if (!game || game.roundOver) return;
       const active = game.players[game.activeIndex];
       if (!active || active.type !== 'human') return;
-      const moves = getLegalMoves(active.hand, game.currentLead && game.currentLead.combo, game.openingRequired);
+      const moves = getLegalMoves(
+        active.hand,
+        game.currentLead && game.currentLead.combo,
+        game.openingRequired ? game.openingCardId : null,
+        game.round
+      );
       if (!moves.length) {
         selected.clear();
         showToast(game.currentLead ? 'No legal play. Passing is correct.' : 'No legal lead found.');
@@ -3945,7 +4553,12 @@
       const state = getNetworkState();
       if (!state || !isNetworkMyTurn()) return;
       const currentCombo = state.currentLead && state.currentLead.combo ? state.currentLead.combo : null;
-      const moves = getLegalMoves(getNetworkHand(), currentCombo, state.openingRequired);
+      const moves = getLegalMoves(
+        getNetworkHand(),
+        currentCombo,
+        state.openingRequired ? state.openingCardId : null,
+        state.round
+      );
       if (!moves.length) {
         selected.clear();
         showToast(currentCombo ? 'No legal play. Passing is correct.' : 'No legal lead found.');
@@ -4003,6 +4616,10 @@
       if (actionLock) return;
       const state = getNetworkState();
       if (!state || !state.roundOver) return;
+      if (state.matchOver) {
+        showToast('This four-round match is complete.');
+        return;
+      }
       if (!multiplayer.isHost) {
         showToast('Only the host can start the next round.');
         return;

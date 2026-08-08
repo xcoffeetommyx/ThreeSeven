@@ -7,7 +7,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { MatchEngine } from './match-engine.js';
 import { RoomError, RoomStore, cleanClientId, cleanPlayerName } from './room-store.js';
 
-const DEFAULT_GAME_FILE = fileURLToPath(new URL('../../Thirteen.html', import.meta.url));
+const DEFAULT_GAME_FILE = fileURLToPath(new URL('../../ThreeSeven.html', import.meta.url));
 const DEFAULT_RULES_FILE = fileURLToPath(new URL('../../shared/rules.js', import.meta.url));
 const DEFAULT_MANIFEST_FILE = fileURLToPath(new URL('../../manifest.json', import.meta.url));
 const DEFAULT_SERVICE_WORKER_FILE = fileURLToPath(new URL('../../sw.js', import.meta.url));
@@ -24,7 +24,7 @@ const ICON_FILES = new Set([
 ]);
 const MAX_BODY_BYTES = 16 * 1024;
 
-export function createThirteenServer({
+export function createThreeSevenServer({
   host = '0.0.0.0',
   port = 4313,
   gameFile = DEFAULT_GAME_FILE,
@@ -105,7 +105,7 @@ export function createThirteenServer({
 
   http.on('upgrade', (request, socket, head) => {
     try {
-      const url = new URL(request.url, 'http://thirteen.local');
+      const url = new URL(request.url, 'http://threeseven.local');
       const match = url.pathname.match(/^\/api\/rooms\/([A-Za-z0-9]+)\/ws$/);
       if (!match) return rejectUpgrade(socket, 404, 'Not Found');
 
@@ -221,17 +221,17 @@ async function handleHttp(request, response, {
   iconsDir,
   roomStore
 }) {
-  const url = new URL(request.url, 'http://thirteen.local');
+  const url = new URL(request.url, 'http://threeseven.local');
 
   if (request.method === 'GET' && url.pathname === '/health') {
     return sendJson(response, 200, {
       ok: true,
-      service: 'thirteen-server',
+      service: 'three-seven-server',
       version: 1
     });
   }
 
-  if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/Thirteen.html')) {
+  if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/ThreeSeven.html')) {
     response.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-cache'
@@ -327,8 +327,8 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
   if (message.type === 'leave_room') {
     player.socket = null;
     roomStore.removePlayer(room, player);
-    if (room.match && !room.match.roundOver) {
-      matchEngine.replaceWithBot(room.match, player.seat);
+    if (room.match) {
+      if (!room.match.matchOver) matchEngine.replaceWithBot(room.match, player.seat);
       room.phase = room.match.phase;
       roomStore.touch(room);
       broadcastMatch(matchEngine, room);
@@ -346,6 +346,12 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
     return;
   }
 
+  if (message.type === 'set_bot_count') {
+    roomStore.setBotCount(room, player, message.count);
+    broadcastLobby(roomStore, room);
+    return;
+  }
+
   if (message.type === 'start_match') {
     if (room.phase !== 'lobby' || room.match) {
       throw new RoomError('This match has already started.', 'MATCH_STARTED', 409);
@@ -353,13 +359,14 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
     if (!player.isHost) {
       throw new RoomError('Only the host can start the match.', 'HOST_REQUIRED', 403);
     }
-    if (room.players.length < 2) {
+    const matchPlayers = roomStore.playersForMatch(room);
+    if (matchPlayers.length < 2) {
       throw new RoomError('At least two players are required.', 'PLAYERS_REQUIRED', 409);
     }
     if (!room.players.every(candidate => candidate.connected && candidate.ready)) {
       throw new RoomError('Every player must be connected and ready.', 'PLAYERS_NOT_READY', 409);
     }
-    const match = matchEngine.createMatch(room.players);
+    const match = matchEngine.createMatch(matchPlayers);
     room.match = match;
     room.phase = match.phase;
     roomStore.touch(room);
@@ -375,7 +382,10 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
     if (!player.isHost) {
       throw new RoomError('Only the host can start the next round.', 'HOST_REQUIRED', 403);
     }
-    if (room.players.length < 2) {
+    if (room.match.matchOver || room.match.round >= 4) {
+      throw new RoomError('This four-round match is complete.', 'MATCH_COMPLETE', 409);
+    }
+    if (room.match.players.length < 2) {
       throw new RoomError('At least two players are required.', 'PLAYERS_REQUIRED', 409);
     }
     if (!room.players.every(candidate => candidate.connected)) {
@@ -385,8 +395,22 @@ function handleSocketMessage({ message, socket, room, player, roomStore, matchEn
     // is refilled by a bot that inherits that seat's score, so the table's
     // points stay consistent from round to round.
     const carryScores = new Map(room.match.players.map(entry => [entry.seat, entry.score]));
-    const match = matchEngine.createMatch(room.players, {
+    const carryPlacements = new Map(
+      room.match.players.map(entry => [entry.seat, entry.placementHistory])
+    );
+    const roundPlayers = room.players.map(entry => ({ ...entry, type: 'human' }));
+    for (const previous of room.match.players) {
+      if (previous.type !== 'bot' || roundPlayers.some(entry => entry.seat === previous.seat)) continue;
+      roundPlayers.push({
+        seat: previous.seat,
+        name: previous.name,
+        type: 'bot',
+        style: previous.style
+      });
+    }
+    const match = matchEngine.createMatch(roundPlayers, {
       carryScores,
+      carryPlacements,
       round: (room.match.round || 1) + 1
     });
     room.match = match;

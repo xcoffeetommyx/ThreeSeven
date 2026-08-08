@@ -4,18 +4,27 @@ import test from 'node:test';
 import vm from 'node:vm';
 import rules from '../shared/rules.js';
 
-const htmlUrl = new URL('../Thirteen.html', import.meta.url);
+const htmlUrl = new URL('../ThreeSeven.html', import.meta.url);
 
 test('browser entry point loads the shared rules and starts Solo', async () => {
   const browser = await loadBrowserGame();
 
-  assert.match(browser.app.innerHTML, /Quick Round/);
+  assert.match(browser.app.innerHTML, /Solo Match/);
+  assert.match(browser.app.innerHTML, /home-screen/);
+  assert.match(browser.app.innerHTML, /hero-action/);
+  assert.match(browser.app.innerHTML, /<svg class="ui-icon/);
   assert.ok(browser.actions.has('start'));
 
   browser.actions.get('start').onclick({});
 
   assert.match(browser.app.innerHTML, /class="screen game-screen"/);
-  assert.match(browser.app.innerHTML, /13 · Solo/);
+  assert.match(browser.app.innerHTML, /3s & 7s · Solo/);
+  assert.match(browser.app.innerHTML, /data-round="1"/);
+  assert.match(browser.app.innerHTML, /class="suit-hierarchy"/);
+  assert.match(browser.app.innerHTML, /7 (?:opens|in stock)/);
+  assert.match(browser.app.innerHTML, /7 cards/);
+  assert.match(browser.app.innerHTML, /Stock 24/);
+  assert.match(browser.app.innerHTML, /class="action-btn play"/);
 });
 
 test('browser entry point still reaches Hot Seat setup and starts a round', async () => {
@@ -23,16 +32,88 @@ test('browser entry point still reaches Hot Seat setup and starts a round', asyn
 
   browser.actions.get('hotseatSetup').onclick({});
   assert.match(browser.app.innerHTML, /<h1 class="screen-title">Hot Seat<\/h1>/);
+  assert.match(browser.app.innerHTML, /class="app-bar"/);
+  assert.match(browser.app.innerHTML, /CPU players/);
+  assert.match(browser.app.innerHTML, /human-only table/);
   assert.ok(browser.actions.has('startHotseat'));
 
   browser.actions.get('startHotseat').onclick({});
-  assert.match(browser.app.innerHTML, /(?:handoff-screen|screen game-screen)/);
+  assert.match(browser.app.innerHTML, /class="handoff-screen"/);
+  assert.ok(browser.actions.has('revealHand'));
+  browser.actions.get('revealHand').onclick({});
+  assert.match(browser.app.innerHTML, /class="screen game-screen"/);
+  assert.match(browser.app.innerHTML, /3s & 7s · Hot Seat/);
+  assert.match(browser.app.innerHTML, /7 cards/);
+  browser.actions.get('hint').onclick({});
+  browser.actions.get('play').onclick({});
+  assert.match(browser.app.innerHTML, /class="handoff-screen"/);
+  browser.actions.get('revealHand').onclick({});
+  assert.match(browser.app.innerHTML, /Pass \+ Draw/);
+  browser.actions.get('pass').onclick({});
+  assert.match(browser.app.innerHTML, /class="handoff-screen"/);
+  for (let responder = 0; responder < 2; responder += 1) {
+    browser.actions.get('revealHand').onclick({});
+    browser.actions.get('pass').onclick({});
+    assert.match(browser.app.innerHTML, /class="handoff-screen"/);
+  }
+  browser.actions.get('revealHand').onclick({});
+  browser.actions.get('hint').onclick({});
+  browser.actions.get('play').onclick({});
+  browser.actions.get('revealHand').onclick({});
+  assert.match(browser.app.innerHTML, /8 cards/, 'the first passer should return with one drawn card');
+});
+
+test('Hot Seat CPU controls enforce the four-player table limit', async () => {
+  const browser = await loadBrowserGame();
+  browser.actions.get('hotseatSetup').onclick({});
+
+  let oneHuman = browser.buttons.find(button => button.dataset.action === 'setHumans' && button.dataset.count === '1');
+  oneHuman.onclick({ currentTarget: oneHuman });
+  let threeCpus = browser.buttons.find(button => button.dataset.action === 'setHotseatCpus' && button.dataset.count === '3');
+  threeCpus.onclick({ currentTarget: threeCpus });
+  assert.match(browser.app.innerHTML, /1 human · 3 CPUs · 4\/4 seated/);
+
+  let threeHumans = browser.buttons.find(button => button.dataset.action === 'setHumans' && button.dataset.count === '3');
+  threeHumans.onclick({ currentTarget: threeHumans });
+  assert.match(browser.app.innerHTML, /3 humans · 1 CPU · 4\/4 seated/);
+  assert.doesNotMatch(browser.app.innerHTML, /data-action="setHotseatCpus" data-count="2"/);
+
+  let zeroCpus = browser.buttons.find(button => button.dataset.action === 'setHotseatCpus' && button.dataset.count === '0');
+  zeroCpus.onclick({ currentTarget: zeroCpus });
+  assert.match(browser.app.innerHTML, /3 humans · 0 CPUs · 3\/4 seated/);
+});
+
+test('browser entry point renders Friends, Join, Rules, and Settings app screens', async () => {
+  let browser = await loadBrowserGame();
+  browser.actions.get('friendsMenu').onclick({});
+  assert.match(browser.app.innerHTML, /<h1 class="screen-title">Friends<\/h1>/);
+  assert.ok(browser.actions.has('createRoomShell'));
+  assert.ok(browser.actions.has('joinRoomScreen'));
+
+  browser.actions.get('joinRoomScreen').onclick({});
+  assert.match(browser.app.innerHTML, /<h1 class="screen-title">Join Room<\/h1>/);
+  assert.match(browser.app.innerHTML, /data-join-code/);
+
+  browser = await loadBrowserGame();
+  browser.actions.get('rules').onclick({});
+  assert.match(browser.app.innerHTML, /<h1 class="screen-title">Rules<\/h1>/);
+  assert.match(browser.app.innerHTML, /Round 4/);
+  assert.match(browser.app.innerHTML, /Starting hand/);
+  assert.match(browser.app.innerHTML, /Draw exactly 1 card/);
+  assert.match(browser.app.innerHTML, /left of the dealer/);
+
+  browser = await loadBrowserGame();
+  browser.actions.get('settingsMenu').onclick({});
+  assert.match(browser.app.innerHTML, /<h1 class="screen-title">Settings<\/h1>/);
+  assert.ok(browser.actions.has('toggleSound'));
+  assert.ok(browser.actions.has('toggleHaptics'));
+  assert.doesNotMatch(browser.app.innerHTML, /🔊|🔇|📳|📴/);
 });
 
 test('browser entry point uses its companion-server origin automatically', async () => {
   const browser = await loadBrowserGame({
     protocol: 'https:',
-    origin: 'https://thirteen.example.ts.net'
+    origin: 'https://three-seven.example.ts.net'
   });
 
   browser.actions.get('friendsMenu').onclick({});
@@ -40,12 +121,12 @@ test('browser entry point uses its companion-server origin automatically', async
   assert.match(browser.app.innerHTML, /Live rooms ready/);
   assert.match(
     browser.app.innerHTML,
-    /value="https:\/\/thirteen\.example\.ts\.net"/
+    /value="https:\/\/three-seven\.example\.ts\.net"/
   );
 });
 
 test('browser entry point restores a persisted room with a rotated token', async () => {
-  const serverUrl = 'https://thirteen.example.ts.net';
+  const serverUrl = 'https://three-seven.example.ts.net';
   const clientId = 'client_restore_123';
   const oldToken = 'old-private-token';
   const sockets = [];
@@ -67,8 +148,8 @@ test('browser entry point restores a persisted room with a rotated token', async
     { protocol: 'https:', origin: serverUrl },
     {
       initialStorage: {
-        'thirteen.multiplayer.client.v1': clientId,
-        'thirteen.multiplayer.session.v1': JSON.stringify({
+        'three-seven.multiplayer.client.v1': clientId,
+        'three-seven.multiplayer.session.v1': JSON.stringify({
           serverUrl,
           roomCode: 'K7P4Q',
           clientId,
@@ -107,10 +188,72 @@ test('browser entry point restores a persisted room with a rotated token', async
   });
   assert.match(sockets[0].url, /token=rotated-private-token/);
   assert.equal(
-    JSON.parse(browser.storage.get('thirteen.multiplayer.session.v1')).token,
+    JSON.parse(browser.storage.get('three-seven.multiplayer.session.v1')).token,
     'rotated-private-token'
   );
   assert.match(browser.app.innerHTML, /Room Lobby/);
+  assert.match(browser.app.innerHTML, /class="lobby-action-dock"/);
+  assert.match(browser.app.innerHTML, /class="room-code"/);
+});
+
+test('browser entry point renders scored round and shared final standings sheets', async () => {
+  const serverUrl = 'https://three-seven.example.ts.net';
+  const sockets = [];
+  class FakeWebSocket {
+    static OPEN = 1;
+    constructor(url) { this.url = url; this.readyState = 1; sockets.push(this); }
+    close() {}
+    send() {}
+  }
+  const browser = await loadBrowserGame(
+    { protocol: 'https:', origin: serverUrl },
+    {
+      initialStorage: {
+        'three-seven.multiplayer.client.v1': 'client_results_123',
+        'three-seven.multiplayer.session.v1': JSON.stringify({
+          serverUrl,
+          roomCode: 'R7S3T',
+          clientId: 'client_results_123',
+          token: 'private-token',
+          playerName: 'Ari',
+          isHost: false
+        })
+      },
+      WebSocketImpl: FakeWebSocket,
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        async json() {
+          return { ok: true, roomCode: 'R7S3T', seat: 1, isHost: false, token: 'rotated-token' };
+        }
+      })
+    }
+  );
+  await waitFor(() => sockets.length === 1);
+  sockets[0].onopen();
+
+  const players = [
+    { seat: 1, name: 'Ari', avatar: 'AR', type: 'human', connected: true, finished: true, place: 1, cardCount: 0, score: 10, placementHistory: [1, 2, 1] },
+    { seat: 2, name: 'Bo', avatar: 'BO', type: 'human', connected: true, finished: true, place: 2, cardCount: 0, score: 8, placementHistory: [2, 1, 2] }
+  ];
+  sockets[0].onmessage({ data: JSON.stringify({
+    type: 'match_state',
+    hand: [],
+    state: { round: 3, roundOver: true, matchOver: false, activeSeat: null, players, placements: [1, 2], currentLead: null, openingRequired: false, lastMoveText: 'Round complete', log: ['Ari won the round'] }
+  }) });
+  assert.match(browser.app.innerHTML, /data-round="3"/);
+  assert.match(browser.app.innerHTML, /class="network-results/);
+  assert.match(browser.app.innerHTML, /Round 3 scored/);
+  assert.match(browser.app.innerHTML, /class="next-round-preview"/);
+
+  sockets[0].onmessage({ data: JSON.stringify({
+    type: 'match_state',
+    hand: [],
+    state: { round: 4, roundOver: true, matchOver: true, activeSeat: null, players, placements: [1, 2], winners: [1, 2], finalStandings: [1, 2], currentLead: null, openingRequired: false, lastMoveText: 'Match complete', log: ['Shared win'] }
+  }) });
+  assert.match(browser.app.innerHTML, /Final standings/);
+  assert.equal((browser.app.innerHTML.match(/result-row winner/g) || []).length, 2);
+  assert.doesNotMatch(browser.app.innerHTML, /👑/);
 });
 
 async function loadBrowserGame(
@@ -128,6 +271,7 @@ async function loadBrowserGame(
   assert.equal(inlineScripts.length, 1);
 
   const actions = new Map();
+  const buttons = [];
   const app = {
     innerHTML: '',
     insertAdjacentHTML() {},
@@ -137,14 +281,17 @@ async function loadBrowserGame(
     querySelectorAll(selector) {
       if (selector !== '[data-action]') return [];
       actions.clear();
+      buttons.length = 0;
       for (const match of this.innerHTML.matchAll(/<button[^>]*data-action="([^"]+)"[^>]*>/g)) {
+        const countMatch = match[0].match(/data-count="([^"]+)"/);
         const button = {
-          dataset: { action: match[1] },
+          dataset: { action: match[1], ...(countMatch ? { count: countMatch[1] } : {}) },
           onclick: null
         };
         actions.set(match[1], button);
+        buttons.push(button);
       }
-      return [...actions.values()];
+      return [...buttons];
     }
   };
   const toast = {
@@ -156,7 +303,7 @@ async function loadBrowserGame(
   };
   const storage = new Map(Object.entries(initialStorage));
   const globals = {
-    ThirteenRules: rules,
+    ThreeSevenRules: rules,
     document: {
       getElementById(id) {
         if (id === 'app') return app;
@@ -191,8 +338,8 @@ async function loadBrowserGame(
   if (WebSocketImpl) globals.WebSocket = WebSocketImpl;
   const context = vm.createContext(globals);
 
-  new vm.Script(inlineScripts[0][1], { filename: 'Thirteen.html' }).runInContext(context);
-  return { app, actions, storage };
+  new vm.Script(inlineScripts[0][1], { filename: 'ThreeSeven.html' }).runInContext(context);
+  return { app, actions, buttons, storage };
 }
 
 async function waitFor(predicate, timeoutMs = 1_000) {

@@ -1,16 +1,18 @@
 services:
-  thirteen:
+  three-seven:
+    container_name: three-seven
     build: .
-    image: thirteen-server:latest
+    image: three-seven-server:latest
     restart: unless-stopped
     ports:
-      - "127.0.0.1:4313:4313"
+      - "127.0.0.1:4377:4377"
     environment:
       HOST: 0.0.0.0
-      PORT: 4313
-      DB_FILE: /data/thirteen.sqlite3
+      PORT: 4377
+      DB_FILE: /data/three-seven.sqlite3
     volumes:
-      - thirteen-data:/data
+      - three-seven-data:/data
 
 volumes:
-  thirteen-data:
+  three-seven-data:
+    name: three-seven-data
