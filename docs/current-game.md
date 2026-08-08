@@ -9,7 +9,7 @@ CPUs, and authenticated room-code multiplayer with host-controlled CPU seats.
 Every table has two to four total players and implements seven-card starting
 hands, a shared draw stock, the four rotating suit orders,
 conditional opening 7, left-of-dealer fallback, singles, same-rank pairs,
-same-rank triples, exact 3-card straights, draw-one passing/reset behavior, 4/3/2/1 scoring,
+same-rank triples, four-of-a-kind bombs, exact 3-card straights, draw-one passing/reset behavior, 4/3/2/1 scoring,
 four rounds, and the placement-history tiebreak.
 
 The server provides HTTP/PWA assets, WebSocket match state, private per-seat

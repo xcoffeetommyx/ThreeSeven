@@ -111,6 +111,47 @@ test('authoritative play accepts a same-rank triple', () => {
   assert.match(match.lastMoveText, /Triple 8s/);
 });
 
+test('authoritative play lets triple 9s beat triple 2s', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([human(1, 'One'), human(2, 'Two')]);
+  const player = match.players.find(candidate => candidate.seat === 2);
+  player.hand = ['9S', '9C', '9D', 'KH'].map(id => cardById.get(id));
+  match.activeSeat = player.seat;
+  match.openingRequired = false;
+  match.currentLead = {
+    playerSeat: 1,
+    playerName: 'One',
+    cards: ['2S', '2C', '2H'].map(id => cardById.get(id)),
+    combo: rules.detectCombo(['2S', '2C', '2H'].map(id => cardById.get(id)), match.round)
+  };
+
+  engine.play(match, player.seat, ['9S', '9C', '9D']);
+
+  assert.equal(match.currentLead.combo.type, 'triple');
+  assert.equal(match.currentLead.combo.highRank, rules.RANKS.indexOf('9'));
+});
+
+test('authoritative play accepts four of a kind as a bomb over any combination', () => {
+  const engine = new MatchEngine({ shuffleDeck: identityShuffle });
+  const match = engine.createMatch([human(1, 'One'), human(2, 'Two')]);
+  const player = match.players.find(candidate => candidate.seat === 2);
+  player.hand = ['4S', '4C', '4D', '4H', 'KH'].map(id => cardById.get(id));
+  match.activeSeat = player.seat;
+  match.openingRequired = false;
+  match.currentLead = {
+    playerSeat: 1,
+    playerName: 'One',
+    cards: ['QS', 'KC', 'AH'].map(id => cardById.get(id)),
+    combo: rules.detectCombo(['QS', 'KC', 'AH'].map(id => cardById.get(id)), match.round)
+  };
+
+  engine.play(match, player.seat, ['4S', '4C', '4D', '4H']);
+
+  assert.equal(match.currentLead.combo.type, 'four');
+  assert.equal(match.currentLead.combo.bomb, true);
+  assert.match(match.lastMoveText, /Bomb/);
+});
+
 test('private views expose only the requesting player hand', () => {
   const engine = new MatchEngine({ shuffleDeck: identityShuffle });
   const match = engine.createMatch([human(1, 'Host'), human(2, 'Guest')]);

@@ -18,7 +18,7 @@ remaining stock count, turn, current lead, public player metadata, placements, s
 `roundOver`, `matchOver`, final standings, and shared winners.
 
 The server validates card ownership, the active seat, conditional opening card,
-legal play type, response type, and play strength. It deals seven cards to each
+legal play type, response type, bomb rules, and play strength. It deals seven cards to each
 of the two to four players and keeps the remainder as a draw stock. Passing
 draws one private card while stock remains. If the round's opening 7 is not in
 a starting hand, the seat left of the rotating dealer leads any legal combo.

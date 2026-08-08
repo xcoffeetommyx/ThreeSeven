@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'three-seven-shell-v5';
+const CACHE_VERSION = 'three-seven-shell-v6';
 const SHELL_ASSETS = [
   '/',
   '/ThreeSeven.html',

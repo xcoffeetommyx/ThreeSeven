@@ -144,6 +144,15 @@
       };
     }
 
+    if (sorted.length === 4 && uniqueRanks.length === 1) {
+      return {
+        type: 'four', cards: sorted, count: 4,
+        highRank: uniqueRanks[0],
+        highSuit: highSuit(sorted, normalizedRound),
+        label: 'Four of a Kind', bomb: true, round: normalizedRound
+      };
+    }
+
     if (
       sorted.length === 3 &&
       uniqueRanks.length === 3 &&
@@ -166,16 +175,25 @@
   function canBeat(candidate, current) {
     if (!candidate) return false;
     if (!current) return true;
+
+    // Four of a kind is a bomb: it can interrupt any ordinary combination.
+    // Once a bomb is on the pile, only a strictly higher-ranked bomb can win.
+    if (candidate.type === 'four') {
+      return current.type !== 'four' || candidate.highRank > current.highRank;
+    }
+    if (current.type === 'four') return false;
+
     if (candidate.type !== current.type || candidate.count !== current.count) return false;
     return comboStrength(candidate) > comboStrength(current);
   }
 
   function comboDescription(combo) {
-    if (!combo) return 'Lead a single, pair, triple, or 3-card straight';
+    if (!combo) return 'Lead a single, pair, triple, four of a kind, or 3-card straight';
     const high = RANKS[combo.highRank];
     if (combo.type === 'single') return `Single ${high}`;
     if (combo.type === 'pair') return `Pair of ${high}s`;
     if (combo.type === 'triple') return `Triple ${high}s`;
+    if (combo.type === 'four') return `Four ${high}s (Bomb)`;
     if (combo.type === 'straight') return `3-card straight to ${high}`;
     return combo.label;
   }
@@ -185,6 +203,7 @@
     if (combo.type === 'single') return cardLabel(combo.cards[0]);
     if (combo.type === 'pair') return `Pair ${RANKS[combo.highRank]}`;
     if (combo.type === 'triple') return `Triple ${RANKS[combo.highRank]}`;
+    if (combo.type === 'four') return `Bomb ${RANKS[combo.highRank]}`;
     if (combo.type === 'straight') return `Straight to ${RANKS[combo.highRank]}`;
     return combo.label;
   }
@@ -214,6 +233,7 @@
           }
         }
       }
+      if (cards.length === 4) combos.push(detectCombo(cards, round));
     }
 
     for (let lowRank = 0; lowRank <= RANKS.length - 3; lowRank += 1) {
@@ -244,6 +264,7 @@
     if (combo.type === 'straight') cost -= 18;
     if (combo.type === 'triple') cost -= 14;
     if (combo.type === 'pair') cost -= 8;
+    if (combo.type === 'four' && remaining > 0) cost += 180;
     if (remaining === 0) cost -= 10000;
     if (remaining === 1) cost -= 180;
     if (player.style === 'pressure') cost -= combo.count * 8;

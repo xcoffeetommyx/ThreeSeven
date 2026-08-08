@@ -3300,6 +3300,7 @@
       if (combo.type === 'single') score += player.hand.length > 3 ? 72 : 18;
       if (combo.type === 'pair') score -= 14;
       if (combo.type === 'triple') score -= 14;
+      if (combo.type === 'four' && remaining > 0) score += 180;
       if (combo.type === 'straight') score -= 18 + combo.count * 8;
 
       // Avoid opening high ladders too early when lower plays exist.
@@ -4041,8 +4042,9 @@
               ${ruleRow('Round 4', '♣ < ♦ < ♥ < ♠ · opening card 7♣')}
               ${ruleRow('First lead', 'If the opening 7 was dealt, its holder must lead it; otherwise the player left of the dealer leads any combo')}
               ${ruleRow('Dealer', 'The last seat deals Round 1, then the dealer advances one seat each round')}
-              ${ruleRow('Valid plays', 'Single, same-rank pair, same-rank triple, or exactly 3-card straight')}
-              ${ruleRow('Responses', 'Same play type; rank first, then the relevant high suit')}
+              ${ruleRow('Valid plays', 'Single, same-rank pair, same-rank triple, four of a kind, or exactly 3-card straight')}
+              ${ruleRow('Bombs', 'Four of a kind beats any play; only a higher-ranked four of a kind can beat it')}
+              ${ruleRow('Responses', 'Except for bombs, use the same play type; rank first, then the relevant high suit')}
               ${ruleRow('Passing', 'Draw exactly 1 card from the stock, then sit out until the pile clears')}
               ${ruleRow('Scoring', 'Each round: 1st 4, 2nd 3, 3rd 2, 4th 1')}
               ${ruleRow('Final ties', 'Most 1sts, then 2nds, then 3rds; otherwise shared')}

@@ -49,10 +49,12 @@ test('sorts equal ranks using the active round suit order', () => {
   assert.deepEqual(sortCards(hand, 'rank', 4).map(card => card.id), ['2C', '7C', '7D', '7H', '7S']);
 });
 
-test('recognizes singles, same-rank pairs and triples, and exact 3-card straights', () => {
+test('recognizes singles, same-rank pairs, triples, four-of-a-kind bombs, and exact 3-card straights', () => {
   assert.equal(combo(1, '2S').type, 'single');
   assert.equal(combo(1, '9S', '9H').type, 'pair');
   assert.equal(combo(1, '4S', '4C', '4D').type, 'triple');
+  assert.equal(combo(1, '4S', '4C', '4D', '4H').type, 'four');
+  assert.equal(combo(1, '4S', '4C', '4D', '4H').bomb, true);
   assert.equal(combo(1, '5S', '6D', '7C').type, 'straight');
   assert.equal(combo(1, 'QS', 'KH', 'AC').type, 'straight');
 
@@ -78,6 +80,41 @@ test('generates every same-rank triple as a legal move', () => {
   const triples = getLegalMoves(hand, null, null, 1).filter(move => move.type === 'triple');
   assert.equal(triples.length, 4);
   assert.ok(triples.every(move => move.count === 3));
+});
+
+test('treats 2 as the lowest rank when comparing and generating triples', () => {
+  const tripleTwos = combo(1, '2S', '2C', '2H');
+  const tripleNines = combo(1, '9S', '9C', '9D');
+  assert.equal(canBeat(tripleNines, tripleTwos), true);
+  assert.equal(canBeat(tripleTwos, tripleNines), false);
+
+  const responses = getLegalMoves(cards('9S', '9C', '9D', 'KH'), tripleTwos, null, 1);
+  assert.deepEqual(responses.map(move => move.type), ['triple']);
+  assert.deepEqual(responses[0].cards.map(card => card.id), ['9S', '9C', '9D']);
+});
+
+test('four of a kind is a bomb over any play and only a higher bomb beats it', () => {
+  const fourFours = combo(1, '4S', '4C', '4D', '4H');
+  const fourNines = combo(1, '9S', '9C', '9D', '9H');
+  const fourKings = combo(1, 'KS', 'KC', 'KD', 'KH');
+
+  assert.equal(canBeat(fourNines, combo(1, 'AH')), true, 'bomb beats a single');
+  assert.equal(canBeat(fourNines, combo(1, 'AS', 'AH')), true, 'bomb beats a pair');
+  assert.equal(canBeat(fourNines, combo(1, 'AS', 'AC', 'AH')), true, 'bomb beats a triple');
+  assert.equal(canBeat(fourNines, combo(1, 'QS', 'KD', 'AH')), true, 'bomb beats a straight');
+  assert.equal(canBeat(fourNines, fourFours), true, 'higher-ranked bomb wins');
+  assert.equal(canBeat(fourFours, fourNines), false, 'lower-ranked bomb loses');
+  assert.equal(canBeat(fourNines, fourNines), false, 'same-ranked bomb cannot win');
+  assert.equal(canBeat(combo(1, 'AH'), fourNines), false, 'ordinary play cannot beat a bomb');
+
+  const responses = getLegalMoves(
+    cards('4S', '4C', '4D', '4H', 'KS', 'KC', 'KD', 'KH', 'AS'),
+    fourNines,
+    null,
+    1
+  );
+  assert.deepEqual(responses.map(move => move.type), ['four']);
+  assert.equal(responses[0].highRank, fourKings.highRank);
 });
 
 test('compares straights by high rank then the high card suit', () => {

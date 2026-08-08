@@ -17,11 +17,14 @@ The legal plays are:
 - one single;
 - one pair of the same rank;
 - three cards of the same rank (a triple);
+- all four cards of the same rank (a four-of-a-kind bomb);
 - exactly three consecutive ranks (a 3-card straight).
 
-A response must be the same play type and must beat the current play. Rank is
-compared first. Equal-rank singles and pairs use the current suit order; a
-pair's strongest contained suit represents it. Equal-rank straights use the
+A four-of-a-kind bomb can be played against any combination and beats it. Once
+a bomb is on the pile, only a four of a kind with a higher rank can beat it.
+All other responses must be the same play type and must beat the current play.
+Rank is compared first. Equal-rank singles and pairs use the current suit order;
+a pair's strongest contained suit represents it. Equal-rank straights use the
 suit of their highest card. Passing lasts only for the current trick. Once all
 other active players pass, the last player to play wins the trick and leads a
 new free play. If that player has gone out, leadership moves to the next active
