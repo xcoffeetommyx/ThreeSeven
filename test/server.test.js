@@ -19,9 +19,12 @@ test('serves the branded PWA shell, health endpoint, and shared rules', async t 
   const html = await (await fetch(`${origin}/`)).text();
   assert.match(html, /<title>3s & 7s<\/title>/);
   assert.match(html, /src="\.\/shared\/rules\.js"/);
+  assert.match(html, /src="\.\/shared\/card-presentation\.js"/);
 
   const sharedRules = await (await fetch(`${origin}/shared/rules.js`)).text();
   assert.match(sharedRules, /root\.ThreeSevenRules = rules/);
+  const sharedPresentation = await (await fetch(`${origin}/shared/card-presentation.js`)).text();
+  assert.match(sharedPresentation, /root\.CardcadePresentation = presentation/);
 
   const manifest = await (await fetch(`${origin}/manifest.json`)).json();
   assert.equal(manifest.name, '3s & 7s');

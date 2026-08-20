@@ -128,6 +128,7 @@ never included in table broadcasts.
 ```text
 ThreeSeven.html             browser app and local modes
 shared/rules.js             canonical browser/server rule implementation
+shared/card-presentation.js reusable adaptive fan geometry and hit testing
 server/src/                 HTTP, WebSocket, room, match, and SQLite services
 test/                       rules, browser, server, privacy, and restart tests
 assets/brand-icon.svg       source artwork for the PWA icon set
@@ -137,3 +138,10 @@ docker-compose.yml
 manifest.json
 sw.js
 ```
+
+The player hand uses presentation-only fan geometry derived from the available
+width, card size, and hand count. Cards keep their rules-owned IDs and existing
+selection behavior; the shared presentation helper only calculates position,
+rotation, overlap density, focus offset, and pointer targeting. This keeps the
+prototype independent from the 3s & 7s rules and suitable for later Cardcade
+evaluation without introducing Cardcade platform code into this repository.

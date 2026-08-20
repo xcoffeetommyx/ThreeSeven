@@ -9,6 +9,7 @@ import { RoomError, RoomStore, cleanClientId, cleanPlayerName } from './room-sto
 
 const DEFAULT_GAME_FILE = fileURLToPath(new URL('../../ThreeSeven.html', import.meta.url));
 const DEFAULT_RULES_FILE = fileURLToPath(new URL('../../shared/rules.js', import.meta.url));
+const DEFAULT_PRESENTATION_FILE = fileURLToPath(new URL('../../shared/card-presentation.js', import.meta.url));
 const DEFAULT_MANIFEST_FILE = fileURLToPath(new URL('../../manifest.json', import.meta.url));
 const DEFAULT_SERVICE_WORKER_FILE = fileURLToPath(new URL('../../sw.js', import.meta.url));
 const DEFAULT_FAVICON_FILE = fileURLToPath(new URL('../../favicon.ico', import.meta.url));
@@ -29,6 +30,7 @@ export function createThreeSevenServer({
   port = 4313,
   gameFile = DEFAULT_GAME_FILE,
   rulesFile = DEFAULT_RULES_FILE,
+  presentationFile = DEFAULT_PRESENTATION_FILE,
   manifestFile = DEFAULT_MANIFEST_FILE,
   serviceWorkerFile = DEFAULT_SERVICE_WORKER_FILE,
   faviconFile = DEFAULT_FAVICON_FILE,
@@ -93,6 +95,7 @@ export function createThreeSevenServer({
     handleHttp(request, response, {
       gameFile,
       rulesFile,
+      presentationFile,
       manifestFile,
       serviceWorkerFile,
       faviconFile,
@@ -179,6 +182,7 @@ export function createThreeSevenServer({
       await Promise.all([
         access(gameFile),
         access(rulesFile),
+        access(presentationFile),
         access(manifestFile),
         access(serviceWorkerFile),
         access(faviconFile)
@@ -215,6 +219,7 @@ export function createThreeSevenServer({
 async function handleHttp(request, response, {
   gameFile,
   rulesFile,
+  presentationFile,
   manifestFile,
   serviceWorkerFile,
   faviconFile,
@@ -246,6 +251,15 @@ async function handleHttp(request, response, {
       'cache-control': 'no-cache'
     });
     createReadStream(rulesFile).pipe(response);
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/shared/card-presentation.js') {
+    response.writeHead(200, {
+      'content-type': 'text/javascript; charset=utf-8',
+      'cache-control': 'no-cache'
+    });
+    createReadStream(presentationFile).pipe(response);
     return;
   }
 

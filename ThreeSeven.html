@@ -72,7 +72,7 @@
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-top: env(safe-area-inset-top, 0px);
 
-      --card-w: clamp(50px, 13.4vw, 72px);
+      --card-w: clamp(86px, 24vw, 112px);
       --card-h: calc(var(--card-w) * 1.42);
 
       --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
@@ -1595,7 +1595,7 @@
     }
 
     @media (max-height: 680px) {
-      :root { --card-w: clamp(44px, 12vw, 58px); }
+      :root { --card-w: clamp(72px, 20vw, 88px); }
       .screen { padding-top: calc(10px + var(--safe-top)); }
       .opponents { gap: 6px; }
       .seat { padding: 7px; border-radius: 14px; }
@@ -2123,8 +2123,210 @@
       .action-btn { padding-left:6px; padding-right:6px; }
     }
 
+    /* ================================================================
+       CARDCADE FAN EXPERIMENT
+       The game still owns cards and selection. This layer only gives those
+       cards physical size, fan geometry, focus, and spatial motion. */
+    .player-panel {
+      position: relative;
+      overflow: visible;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      isolation: isolate;
+    }
+
+    .player-panel::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 22px -4px -6px;
+      border-top: 1px solid color-mix(in srgb, var(--round-accent) 24%, transparent);
+      background:
+        radial-gradient(70% 88% at 50% 100%, color-mix(in srgb, var(--round-accent) 10%, transparent), transparent 72%),
+        linear-gradient(180deg, rgba(18,24,39,0), rgba(18,24,39,.28));
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+      pointer-events: none;
+    }
+
+    .player-head {
+      position: relative;
+      z-index: 4;
+      padding: 5px 10px 0;
+    }
+
+    .hand-scroll {
+      position: relative;
+      overflow: visible;
+      padding: 0;
+      overscroll-behavior: auto;
+    }
+
+    .hand-row {
+      position: relative;
+      width: 100%;
+      min-width: 0;
+      min-height: var(--fan-row-height, calc(var(--card-h) + 82px));
+      height: var(--fan-row-height, calc(var(--card-h) + 82px));
+      margin: 0 auto;
+      overflow: visible;
+      isolation: isolate;
+    }
+
+    .hand-row .card,
+    .hand-row .card + .card {
+      --fan-x: 0px;
+      --fan-y: 70px;
+      --fan-rotation: 0deg;
+      --focus-x: 0px;
+      --card-lift: 0px;
+      position: absolute;
+      left: 50%;
+      top: 0;
+      margin-left: 0;
+      transform-origin: 50% 122%;
+      transform:
+        translate3d(calc(-50% + var(--fan-x) + var(--focus-x)), calc(var(--fan-y) - var(--card-lift)), 0)
+        rotate(var(--fan-rotation));
+      transition:
+        transform 260ms cubic-bezier(.2,.82,.2,1),
+        box-shadow 180ms ease,
+        filter 180ms ease;
+      will-change: transform;
+      contain: layout paint;
+    }
+
+    .hand-row.fanned .card:not(:last-child) .corner.br { opacity: 0; }
+
+    .hand-row .card.selected {
+      --card-lift: var(--fan-selected-lift, 38px);
+      box-shadow:
+        0 22px 34px rgba(0,0,0,.42),
+        0 0 0 3px #74B8FF,
+        4px 5px 0 rgba(7,10,18,.32);
+      filter: saturate(1.08) brightness(1.03);
+    }
+
+    .hand-row .card.focused {
+      --card-lift: var(--fan-focus-lift, 64px);
+      z-index: 200 !important;
+      box-shadow:
+        0 30px 48px rgba(0,0,0,.52),
+        0 0 0 2px rgba(246,241,226,.88),
+        5px 6px 0 rgba(7,10,18,.38);
+      filter: saturate(1.1) brightness(1.045);
+    }
+
+    .hand-row .card.selected.focused {
+      box-shadow:
+        0 30px 48px rgba(0,0,0,.52),
+        0 0 0 4px #74B8FF,
+        0 0 0 6px color-mix(in srgb, var(--round-accent) 42%, transparent),
+        5px 6px 0 rgba(7,10,18,.38);
+    }
+
+    .hand-row .card.selectable:active {
+      filter: brightness(.96) saturate(1.08);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .hand-row .card.selectable:hover:not(.focused) {
+        --card-lift: var(--fan-hover-lift, 18px);
+        z-index: 180 !important;
+      }
+    }
+
+    .card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      border-radius: inherit;
+      opacity: .12;
+      background-image:
+        radial-gradient(circle at 1px 1px, rgba(41,47,61,.42) .65px, transparent .8px),
+        linear-gradient(135deg, transparent 0 49%, rgba(255,255,255,.16) 50% 51%, transparent 52%);
+      background-size: 4px 4px, 8px 8px;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+
+    .hand-row .card.dealt {
+      animation: cardFanDeal .38s cubic-bezier(.18,.82,.25,1.05) both;
+    }
+
+    .hand-row .card.drawn {
+      animation: cardFanDraw .42s cubic-bezier(.18,.82,.25,1.05) both;
+    }
+
+    @keyframes cardFanDeal {
+      from {
+        transform:
+          translate3d(calc(-50% + var(--fan-x) + 26px), calc(var(--fan-y) - 90px), 0)
+          rotate(calc(var(--fan-rotation) - 9deg)) scale(.82);
+        opacity: 0;
+      }
+      to {
+        transform:
+          translate3d(calc(-50% + var(--fan-x) + var(--focus-x)), calc(var(--fan-y) - var(--card-lift)), 0)
+          rotate(var(--fan-rotation)) scale(1);
+        opacity: 1;
+      }
+    }
+
+    @keyframes cardFanDraw {
+      from {
+        transform:
+          translate3d(calc(-50% + var(--fan-x) + 46px), calc(var(--fan-y) - 170px), 0)
+          rotate(calc(var(--fan-rotation) + 12deg)) scale(.72);
+        opacity: 0;
+      }
+      to {
+        transform:
+          translate3d(calc(-50% + var(--fan-x) + var(--focus-x)), calc(var(--fan-y) - var(--card-lift)), 0)
+          rotate(var(--fan-rotation)) scale(1);
+        opacity: 1;
+      }
+    }
+
+    .card-flight {
+      position: fixed !important;
+      z-index: 1000 !important;
+      left: 0 !important;
+      top: 0 !important;
+      margin: 0 !important;
+      pointer-events: none !important;
+      transform: none;
+      transform-origin: center !important;
+      transition: none !important;
+      contain: layout paint;
+    }
+
+    .card.card-departing { opacity: 0; }
+
+    @media (orientation: landscape) and (max-height: 640px) {
+      .game-screen { grid-template-rows:32px 28px 34px minmax(0,1fr) minmax(80px,auto) 38px; }
+      .player-head { padding-top: 1px; }
+      .hand-row { min-height: var(--fan-row-height, 80px); height: var(--fan-row-height, 80px); }
+    }
+
+    @media (orientation: portrait) and (max-height: 680px) {
+      .game-screen > .action-bar {
+        position: fixed;
+        z-index: 18;
+        left: 50%;
+        bottom: max(6px, var(--safe-bottom));
+        width: min(calc(100% - 16px), 736px);
+        transform: translateX(-50%);
+        padding: 3px;
+        border-radius: 16px;
+      }
+      .game-screen > .action-bar .action-btn { min-height: 42px; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      .card.played.enter, .card.card-exit, .card.dealt, .seat.turn-start, .player-panel.turn-start,
+      .card.played.enter, .card.card-exit, .card.dealt, .card.drawn, .seat.turn-start, .player-panel.turn-start,
       .modal-backdrop, .modal, .modal.round-end, .result-row.winner-flourish, .result-row.winner-flourish::after {
         animation: none !important;
       }
@@ -2212,6 +2414,7 @@
   </svg>
 
   <script src="./shared/rules.js"></script>
+  <script src="./shared/card-presentation.js"></script>
   <script>
   (() => {
     'use strict';
@@ -2239,6 +2442,7 @@
       finalWinners,
       guaranteedWinnerAfterRound
     } = globalThis.ThreeSevenRules;
+    const { calculateFanLayout, fanIndexAtX } = globalThis.CardcadePresentation;
     const STORAGE_KEY = 'three-seven.stats.v1';
     const SETTINGS_KEY = 'three-seven.settings.v1';
     const MP_CLIENT_KEY = 'three-seven.multiplayer.client.v1';
@@ -2255,6 +2459,7 @@
     let modal = null;
     let game = null;
     let selected = new Set();
+    let focusedCardId = null;
     let toastTimer = null;
     let botTimer = null;
     let actionLock = false;
@@ -2722,6 +2927,7 @@
         actionLock = false;
         const liveIds = new Set((message.hand || []).map(c => c.id));
         selected = new Set([...selected].filter(id => liveIds.has(id)));
+        if (focusedCardId && !liveIds.has(focusedCardId)) focusedCardId = null;
         multiplayer.log.unshift('Authoritative match state received.');
       }
       if (message.type === 'error') {
@@ -3063,6 +3269,7 @@
       clearTimeout(botTimer);
       botTimer = null;
       selected.clear();
+      focusedCardId = null;
       actionLock = false;
       sortMode = 'rank';
       lastPileSignature = null;
@@ -3081,6 +3288,7 @@
       const previousGame = game;
       clearTimeout(botTimer);
       selected.clear();
+      focusedCardId = null;
       actionLock = false;
       sortMode = 'rank';
       lastPileSignature = null;
@@ -3445,6 +3653,7 @@
         else passMove(game.activeIndex);
         actionLock = false;
         selected.clear();
+        focusedCardId = null;
         if (isHotSeatGame()) prepareHotSeatPrivacy();
         render();
         maybeBotTurn();
@@ -3452,6 +3661,7 @@
     }
 
     function render() {
+      const previousHand = captureHandSnapshot();
       const previousHandScroll = app.querySelector('.hand-scroll');
       const savedScrollLeft = previousHandScroll ? previousHandScroll.scrollLeft : null;
 
@@ -3467,6 +3677,7 @@
       bindEvents();
       if (modal) renderModal();
       applyHandFan();
+      animateHandReflow(previousHand);
 
       if (savedScrollLeft !== null) {
         const nextHandScroll = app.querySelector('.hand-scroll');
@@ -3476,87 +3687,90 @@
       syncWakeLock();
     }
 
-    // Fallback if the corner index can't be measured for some reason.
-    // Fraction of each card left uncovered by its right neighbor. The center
-    // art field spans 22%-78% of a card, so anything at or above 0.80 leaves
-    // every card's pips or figure completely intact -- overlapping only the
-    // blank right margin and the mirrored index that .fanned hides. Cutting
-    // through the art field is what made the hand look like a pile of
-    // half-numbers, so this is the one number that must not be lowered.
-    const HAND_FAN_VISIBLE_RATIO = 0.80;
+    function captureHandSnapshot() {
+      const handRow = app.querySelector('.hand-row');
+      if (!handRow) return null;
+      return {
+        owner: handRow.dataset.handOwner || '',
+        cards: new Map([...handRow.querySelectorAll('[data-card]')].map(card => [
+          card.dataset.card,
+          card.getBoundingClientRect()
+        ]))
+      };
+    }
 
-    // Cards are shrunk to fit rather than overlapped further, but only to a
-    // point -- past this they stop being readable and tappable, and a short
-    // horizontal scroll is the better trade.
-    const HAND_FAN_MIN_CARD_WIDTH = 40;
+    function animateHandReflow(previousHand) {
+      const handRow = app.querySelector('.hand-row');
+      if (!handRow || !previousHand || previousHand.owner !== (handRow.dataset.handOwner || '')) return;
+      const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const currentCards = [...handRow.querySelectorAll('[data-card]')];
 
-    // Fits the hand by narrowing the cards and overlapping them only across
-    // their blank outer margin, so no card is ever sliced through its art.
-    // Small hands are left completely alone; a hand that still will not fit
-    // once cards hit their minimum size stays scrollable (its scroll
-    // position is preserved across re-renders by render()).
+      for (const card of currentCards) {
+        const previousRect = previousHand.cards.get(card.dataset.card);
+        if (!previousRect) {
+          if (!card.classList.contains('dealt')) card.classList.add('drawn');
+          continue;
+        }
+        if (reduceMotion || typeof card.animate !== 'function') continue;
+        const nextRect = card.getBoundingClientRect();
+        const deltaX = previousRect.left - nextRect.left;
+        const deltaY = previousRect.top - nextRect.top;
+        if (Math.abs(deltaX) < 0.5 && Math.abs(deltaY) < 0.5) continue;
+        card.animate(
+          [{ translate: `${deltaX}px ${deltaY}px` }, { translate: '0 0' }],
+          { duration: 300, easing: 'cubic-bezier(.2,.82,.2,1)' }
+        );
+      }
+    }
+
+    // Converts a rules-owned hand into presentation-only fan coordinates.
+    // Card width stays at its responsive display size; large hands tighten
+    // their overlap instead of collapsing back into tiny UI controls.
     function applyHandFan() {
       const handScroll = app.querySelector('.hand-scroll');
       const handRow = handScroll ? handScroll.querySelector('.hand-row') : null;
       if (!handRow) return;
       const cards = [...handRow.children];
-      // Cleared up front so every early return below leaves a hand that is
-      // laid out and styled as un-fanned, rather than keeping stale state.
-      // Also means the measurements below always start from the natural
-      // layout: without the reset this could only ever tighten, and a resize
-      // to a wider viewport would keep the previous, tighter fan.
-      handRow.classList.remove('fanned');
-      handRow.style.removeProperty('--card-w');
-      handRow.style.removeProperty('--card-h');
-      for (const card of cards) card.style.marginLeft = '';
-      if (cards.length < 2) return;
-
-      // offsetWidth, not getBoundingClientRect(): the latter reports the
-      // transformed box, so measuring while the deal animation is still
-      // running (cards rotated and scaled) reads an inflated card width and
-      // sizes the whole fan wrong until some later render happens to fix it.
+      if (!cards.length) return;
       const naturalWidth = cards[0].offsetWidth;
       if (!naturalWidth) return;
-      // clientWidth includes the strip's horizontal padding, so using it
-      // directly overstates the room available to the cards and leaves the
-      // row overflowing by exactly that padding.
-      const scrollStyle = getComputedStyle(handScroll);
-      const availableWidth = handScroll.clientWidth
-        - parseFloat(scrollStyle.paddingLeft || 0)
-        - parseFloat(scrollStyle.paddingRight || 0);
-      if (handRow.scrollWidth <= availableWidth) return;
+      const naturalHeight = cards[0].offsetHeight || naturalWidth * 1.42;
+      const focusedIndex = cards.findIndex(card => card.dataset.card === focusedCardId);
+      if (focusedIndex < 0) focusedCardId = null;
+      const compactLandscape = innerWidth > innerHeight && innerHeight <= 640;
+      const layout = calculateFanLayout({
+        count: cards.length,
+        containerWidth: handRow.clientWidth || handScroll.clientWidth,
+        cardWidth: naturalWidth,
+        cardHeight: naturalHeight,
+        sidePadding: 8,
+        minimumVisibleIndex: Math.max(16, naturalWidth * 0.2),
+        maximumRotation: compactLandscape ? 8 : 11,
+        curveRatio: compactLandscape ? 0.06 : 0.12,
+        focusLiftRatio: compactLandscape ? 0.22 : 0.48,
+        selectedLiftRatio: compactLandscape ? 0.14 : 0.28,
+        focusedIndex
+      });
 
-      // Width at which the whole hand spans the available room once each card
-      // but the last is overlapped down to HAND_FAN_VISIBLE_RATIO. Worked in
-      // whole pixels, reserving a pixel per card: the browser rounds each
-      // card's position independently, and with fractional widths that drift
-      // accumulates across thirteen cards into a spurious overflow.
-      const spanFactor = 1 + HAND_FAN_VISIBLE_RATIO * (cards.length - 1);
-      const widthToFit = Math.floor((availableWidth - cards.length) / spanFactor);
-      // Never wider than the CSS size: the floor is a limit on how far cards
-      // may be shrunk to fit, not a size to grow them to. Clamping the other
-      // way round would scale cards *up* past their natural width wherever
-      // that width is already below the floor, as it is on landscape phones.
-      const cardWidth = Math.min(naturalWidth, Math.max(HAND_FAN_MIN_CARD_WIDTH, widthToFit));
-      // --card-h has to be set alongside --card-w. It is declared on :root as
-      // calc(var(--card-w) * 1.42), and a custom property resolves its own
-      // var() references on the element that declares it -- so :root's value
-      // is already a fixed length by the time it inherits down here, and
-      // overriding --card-w alone leaves the cards at the old height, i.e.
-      // the wrong aspect ratio.
-      if (cardWidth < naturalWidth) {
-        handRow.style.setProperty('--card-w', `${cardWidth}px`);
-        handRow.style.setProperty('--card-h', `${Math.round(cardWidth * 1.42)}px`);
-      }
-
-      // Rounded up, so the exposed sliver can never land just short of the
-      // art field's right edge and clip it.
-      const step = Math.ceil(HAND_FAN_VISIBLE_RATIO * cardWidth);
-      const overlapMargin = `${step - cardWidth}px`;
-      for (let i = 1; i < cards.length; i += 1) {
-        cards[i].style.marginLeft = overlapMargin;
-      }
+      handRow.dataset.density = layout.density;
+      handRow._fanLayout = layout;
       handRow.classList.add('fanned');
+      handRow.style.setProperty('--fan-row-height', `${layout.rowHeight}px`);
+      handRow.style.setProperty('--fan-focus-lift', `${layout.focusLift}px`);
+      handRow.style.setProperty('--fan-selected-lift', `${layout.selectedLift}px`);
+      handRow.style.setProperty('--fan-hover-lift', `${Math.max(12, Math.round(naturalHeight * 0.13))}px`);
+
+      cards.forEach((card, index) => {
+        const position = layout.cards[index];
+        card.style.setProperty('--fan-x', `${position.x}px`);
+        card.style.setProperty('--fan-y', `${layout.focusLift + position.y}px`);
+        card.style.setProperty('--fan-rotation', `${position.rotation}deg`);
+        card.style.setProperty('--focus-x', `${position.focusOffsetX}px`);
+        card.style.zIndex = String(position.zIndex);
+        card.classList.toggle('focused', index === focusedIndex);
+        card.dataset.fanIndex = String(index);
+        card.dataset.fanAnchor = String(position.x);
+      });
     }
 
     const UI_ICONS = {
@@ -3973,11 +4187,11 @@
 
           <section class="player-panel${turnJustChanged && myTurn ? ' turn-start' : ''}">
             <div class="player-head">
-              <div><strong>${escapeHtml(me ? me.name : 'Your')} hand</strong> <span>${hand.length} cards${state && me && state.dealerSeat === me.seat ? ' · dealer' : ''} · ${sortModeLabel()} · ${escapeHtml(handCopy)}</span></div>
+              <div><strong>${me ? `${escapeHtml(me.name)}'s hand` : 'Your hand'}</strong> <span>${hand.length} cards${state && me && state.dealerSeat === me.seat ? ' · dealer' : ''} · ${sortModeLabel()} · ${escapeHtml(handCopy)}</span></div>
               <div class="validation ${evalResult.ok ? 'ok' : (selectedCount ? 'bad' : '')}">${escapeHtml(evalResult.reason)}</div>
             </div>
             <div class="hand-scroll">
-              <div class="hand-row">${sortCards(hand, sortMode, state ? state.round : 1).map((c, i) => renderCard(c, { selected: selected.has(c.id), selectable: myTurn && !roundOver, ghosted: !myTurn && !roundOver, dealt: isDealing, delayIndex: i })).join('')}</div>
+              <div class="hand-row" data-hand-owner="network-${multiplayer.seat || 'viewer'}">${sortCards(hand, sortMode, state ? state.round : 1).map((c, i) => renderCard(c, { selected: selected.has(c.id), focused: focusedCardId === c.id, selectable: myTurn && !roundOver, ghosted: !myTurn && !roundOver, dealt: isDealing, delayIndex: i })).join('')}</div>
             </div>
           </section>
 
@@ -4242,12 +4456,12 @@
           <section class="player-panel${turnJustChanged && isHumanTurn ? ' turn-start' : ''}">
             ${handOwner ? `
               <div class="player-head">
-                <div><strong>${escapeHtml(handOwner.name)}'s hand</strong> <span>${handOwner.hand.length} cards${handOwnerIndex === game.dealerIndex ? ' · dealer' : ''} · ${sortModeLabel()}</span></div>
+                <div><strong>${handOwner.name === 'You' ? 'Your hand' : `${escapeHtml(handOwner.name)}'s hand`}</strong> <span>${handOwner.hand.length} cards${handOwnerIndex === game.dealerIndex ? ' · dealer' : ''} · ${sortModeLabel()}</span></div>
                 <div class="validation ${evalResult.ok ? 'ok' : (selectedCount ? 'bad' : '')}">${escapeHtml(evalResult.reason)}</div>
               </div>
               <div class="hand-scroll">
-                <div class="hand-row">
-                  ${sortCards(handOwner.hand, sortMode, game.round).map((c, i) => renderCard(c, { selected: selected.has(c.id), selectable: isHumanTurn, ghosted: !isHumanTurn && !game.roundOver, dealt: isDealing, delayIndex: i })).join('')}
+                <div class="hand-row" data-hand-owner="local-${handOwnerIndex}">
+                  ${sortCards(handOwner.hand, sortMode, game.round).map((c, i) => renderCard(c, { selected: selected.has(c.id), focused: focusedCardId === c.id, selectable: isHumanTurn, ghosted: !isHumanTurn && !game.roundOver, dealt: isDealing, delayIndex: i })).join('')}
                 </div>
               </div>` : `
               <div class="hidden-hand-panel"><div><strong>Hands hidden</strong><span>${active && active.type === 'bot' ? `${escapeHtml(active.name)} is playing automatically.` : 'Reveal the active player hand to continue.'}</span></div></div>`}
@@ -4285,6 +4499,7 @@
       const color = card.suit === 'D' || card.suit === 'H' ? 'red' : 'black';
       const classes = ['card', color];
       if (opts.selected) classes.push('selected');
+      if (opts.focused) classes.push('focused');
       if (opts.played) classes.push('played');
       if (opts.played && opts.enter) classes.push('enter');
       if (opts.dealt && !opts.played) classes.push('dealt');
@@ -4444,6 +4659,26 @@
           toggleCard(el.dataset.card);
         };
       });
+      const handScroll = app.querySelector('.hand-scroll');
+      if (handScroll) {
+        handScroll.onclick = event => {
+          if (event.target.closest?.('[data-card]') || !focusedCardId) return;
+          focusedCardId = null;
+          render();
+        };
+      }
+      const handRow = app.querySelector('.hand-row');
+      if (handRow) {
+        handRow.addEventListener('click', event => {
+          // Keyboard activation already targets the semantic card button.
+          if (event.detail === 0) return;
+          const card = cardForFanPointer(handRow, event.clientX, event.clientY);
+          if (!card || !card.classList.contains('selectable')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          toggleCard(card.dataset.card);
+        }, true);
+      }
       app.querySelectorAll('[data-name-index]').forEach(input => {
         input.oninput = () => {
           const index = Number(input.dataset.nameIndex);
@@ -4483,6 +4718,27 @@
       });
     }
 
+    function cardForFanPointer(handRow, clientX, clientY) {
+      const cards = [...handRow.querySelectorAll('[data-card]')];
+      if (!cards.length || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+      const focused = cards.find(card => card.classList.contains('focused'));
+      if (focused) {
+        const focusedRect = focused.getBoundingClientRect();
+        const otherCards = cards.filter(card => card !== focused);
+        const baseTop = otherCards.length
+          ? Math.min(...otherCards.map(card => card.getBoundingClientRect().top))
+          : focusedRect.bottom;
+        if (clientY < baseTop && clientX >= focusedRect.left && clientX <= focusedRect.right && clientY >= focusedRect.top && clientY <= focusedRect.bottom) {
+          return focused;
+        }
+      }
+
+      const rowRect = handRow.getBoundingClientRect();
+      const localX = clientX - rowRect.left - rowRect.width / 2;
+      const index = fanIndexAtX(handRow._fanLayout, localX);
+      return index >= 0 ? cards[index] : null;
+    }
+
     function handleAction(action, event) {
       if (action === 'start') return startNewGame('solo');
       if (action === 'startHotseat') {
@@ -4493,8 +4749,8 @@
         if (game && game.roundOver && !game.matchOver) return startNextLocalRound();
         return startNewGame(game && game.mode === 'hotseat' ? 'hotseat' : 'solo');
       }
-      if (action === 'hotseatSetup') { screen = 'hotseatSetup'; modal = null; game = null; selected.clear(); render(); return; }
-      if (action === 'friendsMenu') { screen = 'friendsMenu'; modal = null; game = null; selected.clear(); render(); return; }
+      if (action === 'hotseatSetup') { screen = 'hotseatSetup'; modal = null; game = null; selected.clear(); focusedCardId = null; render(); return; }
+      if (action === 'friendsMenu') { screen = 'friendsMenu'; modal = null; game = null; selected.clear(); focusedCardId = null; render(); return; }
       if (action === 'joinRoomScreen') { saveMultiplayerName(); screen = 'joinRoom'; modal = null; render(); return; }
       if (action === 'createRoomShell') return createRoomShell();
       if (action === 'joinRoomShell') return joinRoomShell();
@@ -4524,7 +4780,7 @@
         if (btn) setRoomBotCount(Number(btn.dataset.count));
         return;
       }
-      if (action === 'revealHand') { if (game) { game.handOffRequired = false; selected.clear(); render(); } return; }
+      if (action === 'revealHand') { if (game) { game.handOffRequired = false; selected.clear(); focusedCardId = null; render(); } return; }
       if (action === 'rules') { screen = 'rules'; modal = null; render(); return; }
       if (action === 'settingsMenu') { screen = 'settings'; modal = null; render(); return; }
       if (action === 'toggleSound') {
@@ -4549,7 +4805,7 @@
       }
       if (action === 'acceptMercyWager') return acceptLocalMercyWager();
       if (action === 'declineMercyWager') return declineLocalMercyWager();
-      if (action === 'menu') { clearTimeout(botTimer); closeMultiplayerSocket(); networkGame = null; screen = 'menu'; modal = null; game = null; selected.clear(); render(); return; }
+      if (action === 'menu') { clearTimeout(botTimer); closeMultiplayerSocket(); networkGame = null; screen = 'menu'; modal = null; game = null; selected.clear(); focusedCardId = null; render(); return; }
       if (action === 'confirmMenu') { modal = 'exit'; render(); return; }
       if (action === 'closeModal') { modal = null; render(); maybeBotTurn(); return; }
       if (action === 'openResult') { if (game) { modal = 'score'; render(); } return; }
@@ -4576,6 +4832,7 @@
         if (actionLock || !isNetworkMyTurn()) return;
         const handIds = new Set(getNetworkHand().map(c => c.id));
         if (!handIds.has(id)) return;
+        focusedCardId = id;
         if (selected.has(id)) { selected.delete(id); cueDeselect(); }
         else { selected.add(id); cueSelect(); }
         render();
@@ -4584,6 +4841,7 @@
       if (!game || game.roundOver || actionLock) return;
       const active = game.players[game.activeIndex];
       if (!active || active.type !== 'human' || handoffNeeded()) return;
+      focusedCardId = id;
       if (selected.has(id)) { selected.delete(id); cueDeselect(); }
       else { selected.add(id); cueSelect(); }
       render();
@@ -4609,12 +4867,14 @@
       );
       if (!moves.length) {
         selected.clear();
+        focusedCardId = null;
         showToast(game.currentLead ? 'No legal play. Passing is correct.' : 'No legal lead found.');
         render();
         return;
       }
       moves.sort((a, b) => moveCost(a, active) - moveCost(b, active));
       selected = new Set(moves[0].cards.map(c => c.id));
+      focusedCardId = moves[0].cards[0]?.id || null;
       showToast(`Hint: ${comboDescription(moves[0])}.`);
       cueHint();
       render();
@@ -4635,6 +4895,7 @@
       cuePlay();
       animateHandExit(cards.map(c => c.id), () => {
         selected.clear();
+        focusedCardId = null;
         playMove(game.activeIndex, cards);
         if (isHotSeatGame()) prepareHotSeatPrivacy();
         actionLock = false;
@@ -4643,15 +4904,72 @@
       });
     }
 
-    // Lets the tapped cards lift and fade in place before the state
-    // mutation that removes them from the hand actually commits.
+    // Keeps visual continuity between the player's hand and active pile. The
+    // rules mutation still happens only after the presentation flight ends.
     function animateHandExit(cardIds, onComplete) {
       const nodes = cardIds.map(id => app.querySelector(`[data-card="${id}"]`)).filter(Boolean);
       if (!nodes.length) { onComplete(); return; }
-      nodes.forEach(node => node.classList.add('card-exit'));
       app.querySelectorAll('[data-action="play"], [data-action="networkPlay"], [data-action="pass"], [data-action="networkPass"]')
         .forEach(btn => { btn.disabled = true; });
-      setTimeout(onComplete, 170);
+      const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const pile = app.querySelector('.pile-wrap');
+      const pileRect = pile ? pile.getBoundingClientRect() : null;
+
+      if (reduceMotion || !pileRect || typeof nodes[0].animate !== 'function') {
+        nodes.forEach(node => node.classList.add('card-exit'));
+        setTimeout(onComplete, 170);
+        return;
+      }
+
+      nodes.forEach((node, index) => {
+        const rect = node.getBoundingClientRect();
+        const width = node.offsetWidth || rect.width;
+        const height = node.offsetHeight || rect.height;
+        const startLeft = rect.left + (rect.width - width) / 2;
+        const startTop = rect.top + (rect.height - height) / 2;
+        const targetLeft = pileRect.left + pileRect.width / 2 - width / 2 + (index - (nodes.length - 1) / 2) * Math.min(30, width * 0.28);
+        const targetTop = pileRect.top + pileRect.height / 2 - height / 2;
+        const startRotation = parseFloat(node.style.getPropertyValue('--fan-rotation')) || 0;
+        const endRotation = (index - (nodes.length - 1) / 2) * 5;
+        const clone = node.cloneNode(true);
+        clone.className = `${clone.className.replace(/\b(selected|focused|dealt|drawn|selectable)\b/g, '').replace(/\s+/g, ' ').trim()} card-flight`;
+        clone.removeAttribute('data-card');
+        clone.removeAttribute('role');
+        clone.removeAttribute('tabindex');
+        clone.removeAttribute('aria-pressed');
+        clone.style.width = `${width}px`;
+        clone.style.height = `${height}px`;
+        document.body.appendChild(clone);
+        node.classList.add('card-departing');
+
+        const flight = clone.animate([
+          {
+            transform: `translate3d(${startLeft}px, ${startTop}px, 0) rotate(${startRotation}deg) scale(1)`,
+            opacity: 1
+          },
+          {
+            offset: .72,
+            transform: `translate3d(${targetLeft}px, ${targetTop - 18}px, 0) rotate(${endRotation}deg) scale(.82)`,
+            opacity: 1
+          },
+          {
+            transform: `translate3d(${targetLeft}px, ${targetTop}px, 0) rotate(${endRotation}deg) scale(.7)`,
+            opacity: .08
+          }
+        ], {
+          duration: 430,
+          delay: index * 34,
+          easing: 'cubic-bezier(.2,.78,.22,1)',
+          fill: 'forwards'
+        });
+        if (flight.finished && typeof flight.finished.finally === 'function') {
+          flight.finished.catch(() => {}).finally(() => clone.remove());
+        } else {
+          setTimeout(() => clone.remove(), 500 + index * 34);
+        }
+      });
+
+      setTimeout(onComplete, 430 + Math.max(0, nodes.length - 1) * 34);
     }
 
     function humanPass() {
@@ -4659,6 +4977,7 @@
       const active = game.players[game.activeIndex];
       if (!active || active.type !== 'human') return;
       selected.clear();
+      focusedCardId = null;
       passMove(game.activeIndex);
       cuePass();
       if (isHotSeatGame()) prepareHotSeatPrivacy();
@@ -4678,6 +4997,7 @@
       );
       if (!moves.length) {
         selected.clear();
+        focusedCardId = null;
         showToast(currentCombo ? 'No legal play. Passing is correct.' : 'No legal lead found.');
         render();
         return;
@@ -4685,6 +5005,7 @@
       const pseudoPlayer = { hand: getNetworkHand(), style: 'human' };
       moves.sort((a, b) => moveCost(a, pseudoPlayer) - moveCost(b, pseudoPlayer));
       selected = new Set(moves[0].cards.map(c => c.id));
+      focusedCardId = moves[0].cards[0]?.id || null;
       showToast(`Hint: ${comboDescription(moves[0])}.`);
       cueHint();
       render();
@@ -4704,6 +5025,7 @@
       cuePlay();
       animateHandExit(cardIds, () => {
         selected.clear();
+        focusedCardId = null;
         if (!sendMultiplayer('play', { cardIds })) actionLock = false;
         render();
       });
@@ -4725,6 +5047,7 @@
       }
       actionLock = true;
       cuePass();
+      focusedCardId = null;
       if (!sendMultiplayer('pass')) actionLock = false;
       render();
     }
@@ -4830,8 +5153,9 @@
       document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
         if (screen !== 'game' && screen !== 'networkMatch') return;
-        if (!selected.size) return;
+        if (!selected.size && !focusedCardId) return;
         selected.clear();
+        focusedCardId = null;
         render();
       });
     }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import presentation from '../shared/card-presentation.js';
 import rules from '../shared/rules.js';
 
 const htmlUrl = new URL('../ThreeSeven.html', import.meta.url);
@@ -344,6 +345,7 @@ async function loadBrowserGame(
     },
     navigator: {},
     location: browserLocation,
+    CardcadePresentation: presentation,
     setTimeout() {
       return 1;
     },
