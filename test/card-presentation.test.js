@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import presentation from '../shared/card-presentation.js';
 
-const { calculateFanLayout, fanDensity, fanIndexAtX } = presentation;
+const { calculateFanLayout, fanDensity, fanIndexAtX, fanIndexAtPoint } = presentation;
 const STRESS_COUNTS = [5, 7, 10, 13, 15, 20];
 
 test('maps hand sizes onto the intended adaptive density bands', () => {
@@ -78,4 +78,35 @@ test('maps overlapping pointer positions back to the intended card anchor', () =
       assert.equal(fanIndexAtX(layout, card.x), card.index, `${count}-card hand should target card ${card.index}`);
     }
   }
+});
+
+test('uses the midpoint between adjacent anchors as the fallback touch boundary', () => {
+  const layout = calculateFanLayout({ count: 13, containerWidth: 360, cardWidth: 94, cardHeight: 134 });
+
+  for (let index = 0; index < layout.cards.length - 1; index += 1) {
+    const left = layout.cards[index];
+    const right = layout.cards[index + 1];
+    const midpoint = (left.x + right.x) / 2;
+
+    assert.equal(fanIndexAtX(layout, midpoint - 0.01), left.index);
+    assert.equal(fanIndexAtX(layout, midpoint + 0.01), right.index);
+  }
+});
+
+test('aligns pointer targets with visible fan strips beside a raised card', () => {
+  const cardWidth = 94;
+  const cardHeight = 134;
+  const step = 43;
+  const rects = Array.from({ length: 7 }, (_, index) => ({
+    left: index * step,
+    right: index * step + cardWidth,
+    top: index === 4 ? -36 : 0,
+    bottom: index === 4 ? cardHeight - 36 : cardHeight
+  }));
+
+  assert.equal(fanIndexAtPoint(rects, 4 * step + 12, 40, [4]), 4, 'the raised card keeps its visible strip');
+  assert.equal(fanIndexAtPoint(rects, 3 * step + 12, 40, [4]), 3, 'its left neighbor owns the strip before the raised card begins');
+  assert.equal(fanIndexAtPoint(rects, 5 * step + 12, 40, [4]), 5, 'its right neighbor owns the next visible strip');
+  assert.equal(fanIndexAtPoint(rects, 4 * step + 60, -12, [4]), 4, 'the raised card owns its protruding face');
+  assert.equal(fanIndexAtPoint(rects, -20, 40, [4]), -1, 'blank hand space does not select an edge card');
 });

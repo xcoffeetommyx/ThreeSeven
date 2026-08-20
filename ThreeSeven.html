@@ -2249,7 +2249,7 @@
     }
 
     @media (hover: hover) and (pointer: fine) {
-      .hand-row .card.selectable:hover:not(.focused) {
+      .hand-row .card.selectable:hover:not(.focused):not(.selected) {
         --card-lift: var(--fan-hover-lift, 18px);
         transform:
           translate3d(calc(-50% + var(--fan-x) + var(--focus-x)), calc(var(--fan-y) - var(--card-lift)), 0)
@@ -2463,7 +2463,7 @@
       finalWinners,
       guaranteedWinnerAfterRound
     } = globalThis.ThreeSevenRules;
-    const { calculateFanLayout, fanIndexAtX } = globalThis.CardcadePresentation;
+    const { calculateFanLayout, fanIndexAtPoint } = globalThis.CardcadePresentation;
     const STORAGE_KEY = 'three-seven.stats.v1';
     const SETTINGS_KEY = 'three-seven.settings.v1';
     const MP_CLIENT_KEY = 'three-seven.multiplayer.client.v1';
@@ -3791,7 +3791,6 @@
       });
 
       handRow.dataset.density = layout.density;
-      handRow._fanLayout = layout;
       handRow.classList.add('fanned');
       handRow.style.setProperty('--fan-row-height', `${layout.rowHeight}px`);
       handRow.style.setProperty('--fan-focus-lift', `${layout.focusLift}px`);
@@ -4718,7 +4717,7 @@
         handRow.addEventListener('click', event => {
           // Keyboard activation already targets the semantic card button.
           if (event.detail === 0) return;
-          const card = cardForFanPointer(handRow, event.clientX, event.clientY, event.target);
+          const card = cardForFanPointer(handRow, event.clientX, event.clientY);
           if (!card || !card.classList.contains('selectable')) return;
           event.preventDefault();
           event.stopPropagation();
@@ -4764,33 +4763,14 @@
       });
     }
 
-    function cardForFanPointer(handRow, clientX, clientY, eventTarget = null) {
+    function cardForFanPointer(handRow, clientX, clientY) {
       const cards = [...handRow.querySelectorAll('[data-card]')];
       if (!cards.length || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
-
-      // A raised selected card is a real topmost object. If the browser says
-      // the tap landed on it, honor that hit across the full visible face so
-      // a second tap reliably deselects and lowers that exact card.
-      const directCard = eventTarget && eventTarget.closest ? eventTarget.closest('[data-card]') : null;
-      if (directCard && cards.includes(directCard) && directCard.classList.contains('selected')) {
-        return directCard;
-      }
-
-      const focused = cards.find(card => card.classList.contains('focused'));
-      if (focused) {
-        const focusedRect = focused.getBoundingClientRect();
-        const otherCards = cards.filter(card => card !== focused);
-        const baseTop = otherCards.length
-          ? Math.min(...otherCards.map(card => card.getBoundingClientRect().top))
-          : focusedRect.bottom;
-        if (clientY < baseTop && clientX >= focusedRect.left && clientX <= focusedRect.right && clientY >= focusedRect.top && clientY <= focusedRect.bottom) {
-          return focused;
-        }
-      }
-
-      const rowRect = handRow.getBoundingClientRect();
-      const localX = clientX - rowRect.left - rowRect.width / 2;
-      const index = fanIndexAtX(handRow._fanLayout, localX);
+      const measured = cards.map(card => ({ card, rect: card.getBoundingClientRect() }));
+      const raisedIndices = measured.flatMap(({ card }, index) => (
+        card.classList.contains('selected') || card.classList.contains('focused') ? [index] : []
+      ));
+      const index = fanIndexAtPoint(measured.map(({ rect }) => rect), clientX, clientY, raisedIndices);
       return index >= 0 ? cards[index] : null;
     }
 

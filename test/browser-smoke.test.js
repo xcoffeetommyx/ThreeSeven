@@ -29,11 +29,17 @@ test('browser entry point loads the shared rules and starts Solo', async () => {
 });
 
 test('touch selection toggles the same card cleanly and keeps multi-select uniform', async () => {
-  const browser = await loadBrowserGame();
-  browser.actions.get('start').onclick({});
+  let browser;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    browser = await loadBrowserGame();
+    browser.actions.get('start').onclick({});
+    if (browser.cards.some(card => card.selectable)) break;
+  }
+  assert.ok(browser.cards.some(card => card.selectable), 'a human opening turn should be available for the interaction test');
 
-  const firstId = browser.cards[0].dataset.card;
-  browser.cards[0].onclick({});
+  const firstCard = browser.cards.find(card => card.selectable);
+  const firstId = firstCard.dataset.card;
+  firstCard.onclick({});
   assert.equal(selectedCardIds(browser.app.innerHTML).includes(firstId), true);
   assert.doesNotMatch(browser.app.innerHTML, /class="[^"]*card[^"]*selected[^"]*focused/);
 
@@ -335,8 +341,13 @@ async function loadBrowserGame(
       }
       if (selector === '[data-card]') {
         cards.length = 0;
-        for (const match of this.innerHTML.matchAll(/<div class="[^"]*\bcard\b[^"]*"[^>]*data-card="([^"]+)"[^>]*>/g)) {
-          cards.push({ dataset: { card: match[1] }, onclick: null, onkeydown: null });
+        for (const match of this.innerHTML.matchAll(/<div class="([^"]*\bcard\b[^"]*)"[^>]*data-card="([^"]+)"[^>]*>/g)) {
+          cards.push({
+            dataset: { card: match[2] },
+            selectable: match[1].split(/\s+/).includes('selectable'),
+            onclick: null,
+            onkeydown: null
+          });
         }
         return [...cards];
       }

@@ -131,6 +131,45 @@
     }, null).index;
   }
 
+  function fanIndexAtPoint(rects, clientX, clientY, raisedIndices = []) {
+    if (!Array.isArray(rects) || !rects.length) return -1;
+    const pointerX = Number(clientX);
+    const pointerY = Number(clientY);
+    if (!Number.isFinite(pointerX) || !Number.isFinite(pointerY)) return -1;
+    const measured = rects.map(rect => ({
+      left: Number(rect && rect.left),
+      right: Number(rect && rect.right),
+      top: Number(rect && rect.top),
+      bottom: Number(rect && rect.bottom)
+    }));
+    if (measured.some(rect => !Object.values(rect).every(Number.isFinite))) return -1;
+    const containsPoint = rect => (
+      pointerX >= rect.left && pointerX <= rect.right && pointerY >= rect.top && pointerY <= rect.bottom
+    );
+    if (!measured.some(containsPoint)) return -1;
+
+    const raised = new Set((Array.isArray(raisedIndices) ? raisedIndices : [])
+      .filter(index => Number.isInteger(index) && index >= 0 && index < measured.length));
+    if (raised.size) {
+      const restingTops = measured.flatMap((rect, index) => raised.has(index) ? [] : [rect.top]);
+      const restingTop = restingTops.length
+        ? Math.min(...restingTops)
+        : Math.max(...[...raised].map(index => measured[index].top));
+      for (let index = measured.length - 1; index >= 0; index -= 1) {
+        if (raised.has(index) && pointerY < restingTop && containsPoint(measured[index])) return index;
+      }
+    }
+
+    // In an overlapped left-to-right stack, a card's visible body begins at
+    // its leading edge and ends where the next card begins.
+    let targetIndex = 0;
+    for (let index = 1; index < measured.length; index += 1) {
+      if (pointerX < measured[index].left) break;
+      targetIndex = index;
+    }
+    return targetIndex;
+  }
+
   function positiveNumber(value, fallback) {
     const number = Number(value);
     return Number.isFinite(number) && number > 0 ? number : fallback;
@@ -140,5 +179,5 @@
     return Math.min(maximum, Math.max(minimum, Number(value) || 0));
   }
 
-  return Object.freeze({ DENSITY_RANGES, fanDensity, calculateFanLayout, fanIndexAtX });
+  return Object.freeze({ DENSITY_RANGES, fanDensity, calculateFanLayout, fanIndexAtX, fanIndexAtPoint });
 });
