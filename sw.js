@@ -1,9 +1,10 @@
-const CACHE_VERSION = 'three-seven-shell-v8';
+const CACHE_VERSION = 'three-seven-shell-v9';
 const SHELL_ASSETS = [
   '/',
   '/ThreeSeven.html',
   '/shared/rules.js',
   '/shared/card-presentation.js',
+  '/assets/fonts/pixelify-sans-latin.woff2',
   '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

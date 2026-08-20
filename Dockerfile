@@ -12,6 +12,7 @@ RUN npm ci --omit=dev
 
 COPY ThreeSeven.html manifest.json sw.js favicon.ico ./
 COPY icons ./icons
+COPY assets ./assets
 COPY shared ./shared
 COPY server ./server
 

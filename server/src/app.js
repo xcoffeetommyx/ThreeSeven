@@ -14,6 +14,7 @@ const DEFAULT_MANIFEST_FILE = fileURLToPath(new URL('../../manifest.json', impor
 const DEFAULT_SERVICE_WORKER_FILE = fileURLToPath(new URL('../../sw.js', import.meta.url));
 const DEFAULT_FAVICON_FILE = fileURLToPath(new URL('../../favicon.ico', import.meta.url));
 const DEFAULT_ICONS_DIR = fileURLToPath(new URL('../../icons/', import.meta.url));
+const DEFAULT_PIXEL_FONT_FILE = fileURLToPath(new URL('../../assets/fonts/pixelify-sans-latin.woff2', import.meta.url));
 const ICON_FILES = new Set([
   'icon-192.png',
   'icon-512.png',
@@ -35,6 +36,7 @@ export function createThreeSevenServer({
   serviceWorkerFile = DEFAULT_SERVICE_WORKER_FILE,
   faviconFile = DEFAULT_FAVICON_FILE,
   iconsDir = DEFAULT_ICONS_DIR,
+  pixelFontFile = DEFAULT_PIXEL_FONT_FILE,
   roomStore = new RoomStore(),
   matchEngine = new MatchEngine(),
   snapshotStore = null,
@@ -100,6 +102,7 @@ export function createThreeSevenServer({
       serviceWorkerFile,
       faviconFile,
       iconsDir,
+      pixelFontFile,
       roomStore
     }).catch(error => {
       sendError(response, error);
@@ -185,7 +188,8 @@ export function createThreeSevenServer({
         access(presentationFile),
         access(manifestFile),
         access(serviceWorkerFile),
-        access(faviconFile)
+        access(faviconFile),
+        access(pixelFontFile)
       ]);
       await new Promise((resolve, reject) => {
         http.once('error', reject);
@@ -224,6 +228,7 @@ async function handleHttp(request, response, {
   serviceWorkerFile,
   faviconFile,
   iconsDir,
+  pixelFontFile,
   roomStore
 }) {
   const url = new URL(request.url, 'http://threeseven.local');
@@ -288,6 +293,15 @@ async function handleHttp(request, response, {
       'cache-control': 'public, max-age=86400'
     });
     createReadStream(faviconFile).pipe(response);
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/assets/fonts/pixelify-sans-latin.woff2') {
+    response.writeHead(200, {
+      'content-type': 'font/woff2',
+      'cache-control': 'public, max-age=31536000, immutable'
+    });
+    createReadStream(pixelFontFile).pipe(response);
     return;
   }
 

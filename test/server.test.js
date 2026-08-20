@@ -31,6 +31,10 @@ test('serves the branded PWA shell, health endpoint, and shared rules', async t 
   assert.equal(manifest.display, 'standalone');
   assert.equal((await fetch(`${origin}/sw.js`)).status, 200);
   assert.equal((await fetch(`${origin}/icons/icon-512.png`)).status, 200);
+  const pixelFont = await fetch(`${origin}/assets/fonts/pixelify-sans-latin.woff2`);
+  assert.equal(pixelFont.status, 200);
+  assert.equal(pixelFont.headers.get('content-type'), 'font/woff2');
+  assert.ok((await pixelFont.arrayBuffer()).byteLength > 10_000);
 });
 
 test('runs an authenticated two-player match without leaking private hands', async t => {
