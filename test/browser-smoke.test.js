@@ -28,6 +28,28 @@ test('browser entry point loads the shared rules and starts Solo', async () => {
   assert.match(browser.app.innerHTML, /class="action-btn play"/);
 });
 
+test('touch selection toggles the same card cleanly and keeps multi-select uniform', async () => {
+  const browser = await loadBrowserGame();
+  browser.actions.get('start').onclick({});
+
+  const firstId = browser.cards[0].dataset.card;
+  browser.cards[0].onclick({});
+  assert.equal(selectedCardIds(browser.app.innerHTML).includes(firstId), true);
+  assert.doesNotMatch(browser.app.innerHTML, /class="[^"]*card[^"]*selected[^"]*focused/);
+
+  const second = browser.cards.find(card => card.dataset.card !== firstId);
+  const secondId = second.dataset.card;
+  second.onclick({});
+  assert.deepEqual(new Set(selectedCardIds(browser.app.innerHTML)), new Set([firstId, secondId]));
+  assert.doesNotMatch(browser.app.innerHTML, /class="[^"]*card[^"]*selected[^"]*focused/);
+
+  browser.cards.find(card => card.dataset.card === firstId).onclick({});
+  assert.deepEqual(selectedCardIds(browser.app.innerHTML), [secondId]);
+
+  browser.cards.find(card => card.dataset.card === secondId).onclick({});
+  assert.deepEqual(selectedCardIds(browser.app.innerHTML), []);
+});
+
 test('browser entry point still reaches Hot Seat setup and starts a round', async () => {
   const browser = await loadBrowserGame();
 
@@ -289,6 +311,7 @@ async function loadBrowserGame(
 
   const actions = new Map();
   const buttons = [];
+  const cards = [];
   const app = {
     innerHTML: '',
     insertAdjacentHTML() {},
@@ -296,19 +319,28 @@ async function loadBrowserGame(
       return null;
     },
     querySelectorAll(selector) {
-      if (selector !== '[data-action]') return [];
-      actions.clear();
-      buttons.length = 0;
-      for (const match of this.innerHTML.matchAll(/<button[^>]*data-action="([^"]+)"[^>]*>/g)) {
-        const countMatch = match[0].match(/data-count="([^"]+)"/);
-        const button = {
-          dataset: { action: match[1], ...(countMatch ? { count: countMatch[1] } : {}) },
-          onclick: null
-        };
-        actions.set(match[1], button);
-        buttons.push(button);
+      if (selector === '[data-action]') {
+        actions.clear();
+        buttons.length = 0;
+        for (const match of this.innerHTML.matchAll(/<button[^>]*data-action="([^"]+)"[^>]*>/g)) {
+          const countMatch = match[0].match(/data-count="([^"]+)"/);
+          const button = {
+            dataset: { action: match[1], ...(countMatch ? { count: countMatch[1] } : {}) },
+            onclick: null
+          };
+          actions.set(match[1], button);
+          buttons.push(button);
+        }
+        return [...buttons];
       }
-      return [...buttons];
+      if (selector === '[data-card]') {
+        cards.length = 0;
+        for (const match of this.innerHTML.matchAll(/<div class="[^"]*\bcard\b[^"]*"[^>]*data-card="([^"]+)"[^>]*>/g)) {
+          cards.push({ dataset: { card: match[1] }, onclick: null, onkeydown: null });
+        }
+        return [...cards];
+      }
+      return [];
     }
   };
   const toast = {
@@ -357,7 +389,11 @@ async function loadBrowserGame(
   const context = vm.createContext(globals);
 
   new vm.Script(inlineScripts[0][1], { filename: 'ThreeSeven.html' }).runInContext(context);
-  return { app, actions, buttons, storage };
+  return { app, actions, buttons, cards, storage };
+}
+
+function selectedCardIds(html) {
+  return [...html.matchAll(/<div class="[^"]*\bcard\b[^"]*\bselected\b[^"]*"[^>]*data-card="([^"]+)"/g)].map(match => match[1]);
 }
 
 async function waitFor(predicate, timeoutMs = 1_000) {

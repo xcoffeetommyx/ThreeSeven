@@ -2197,6 +2197,12 @@
       contain: layout paint;
     }
 
+    /* render() replaces the hand DOM whenever game/network state changes.
+       Lay a fresh hand out once with transitions disabled, then opt it into
+       movement. Otherwise every opponent update animates new card nodes from
+       the fallback fan variables and makes an unchanged hand visibly jiggle. */
+    .hand-row:not(.fan-ready) .card { transition: none; }
+
     .hand-row.fanned .card:not(:last-child) .corner.br { opacity: 0; }
 
     .hand-row .card.selected {
@@ -2206,6 +2212,15 @@
         0 0 0 3px #74B8FF,
         4px 5px 0 rgba(7,10,18,.32);
       filter: saturate(1.08) brightness(1.03);
+    }
+
+    /* Keep the selection color inside the card edge as well as outside it.
+       The inset edge remains visible when the next card overlaps most of the
+       face, so every card in a multi-card selection still reads as selected. */
+    .hand-row .card.selected::before {
+      inset: 2px;
+      border: 2px solid #74B8FF;
+      box-shadow: inset 0 0 0 2px rgba(116,184,255,.16);
     }
 
     .hand-row .card.focused {
@@ -2227,12 +2242,18 @@
     }
 
     .hand-row .card.selectable:active {
+      transform:
+        translate3d(calc(-50% + var(--fan-x) + var(--focus-x)), calc(var(--fan-y) - var(--card-lift)), 0)
+        rotate(var(--fan-rotation)) scale(.99);
       filter: brightness(.96) saturate(1.08);
     }
 
     @media (hover: hover) and (pointer: fine) {
       .hand-row .card.selectable:hover:not(.focused) {
         --card-lift: var(--fan-hover-lift, 18px);
+        transform:
+          translate3d(calc(-50% + var(--fan-x) + var(--focus-x)), calc(var(--fan-y) - var(--card-lift)), 0)
+          rotate(var(--fan-rotation));
         z-index: 180 !important;
       }
     }
@@ -3690,9 +3711,15 @@
     function captureHandSnapshot() {
       const handRow = app.querySelector('.hand-row');
       if (!handRow) return null;
+      const cards = [...handRow.querySelectorAll('[data-card]')];
       return {
         owner: handRow.dataset.handOwner || '',
-        cards: new Map([...handRow.querySelectorAll('[data-card]')].map(card => [
+        signature: cards.map(card => [
+          card.dataset.card,
+          card.classList.contains('selected') ? 'selected' : '',
+          card.classList.contains('focused') ? 'focused' : ''
+        ].join(':')).join('|'),
+        cards: new Map(cards.map(card => [
           card.dataset.card,
           card.getBoundingClientRect()
         ]))
@@ -3704,6 +3731,17 @@
       if (!handRow || !previousHand || previousHand.owner !== (handRow.dataset.handOwner || '')) return;
       const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
       const currentCards = [...handRow.querySelectorAll('[data-card]')];
+      const currentSignature = currentCards.map(card => [
+        card.dataset.card,
+        card.classList.contains('selected') ? 'selected' : '',
+        card.classList.contains('focused') ? 'focused' : ''
+      ].join(':')).join('|');
+
+      // Opponent/server updates often change the table while leaving this
+      // hand exactly as-is. Do not FLIP the hand merely because its enclosing
+      // layout moved; reflow animation is reserved for selection, sorting,
+      // drawing, and playing cards.
+      if (currentSignature === previousHand.signature) return;
 
       for (const card of currentCards) {
         const previousRect = previousHand.cards.get(card.dataset.card);
@@ -3771,6 +3809,14 @@
         card.dataset.fanIndex = String(index);
         card.dataset.fanAnchor = String(position.x);
       });
+
+      // A newly rendered row starts with transitions disabled so applying the
+      // calculated variables cannot replay a fan-in. Flush that settled layout
+      // before enabling transitions for real resize/reflow changes.
+      if (!handRow.classList.contains('fan-ready')) {
+        void handRow.offsetWidth;
+        handRow.classList.add('fan-ready');
+      }
     }
 
     const UI_ICONS = {
@@ -4672,7 +4718,7 @@
         handRow.addEventListener('click', event => {
           // Keyboard activation already targets the semantic card button.
           if (event.detail === 0) return;
-          const card = cardForFanPointer(handRow, event.clientX, event.clientY);
+          const card = cardForFanPointer(handRow, event.clientX, event.clientY, event.target);
           if (!card || !card.classList.contains('selectable')) return;
           event.preventDefault();
           event.stopPropagation();
@@ -4718,9 +4764,18 @@
       });
     }
 
-    function cardForFanPointer(handRow, clientX, clientY) {
+    function cardForFanPointer(handRow, clientX, clientY, eventTarget = null) {
       const cards = [...handRow.querySelectorAll('[data-card]')];
       if (!cards.length || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+
+      // A raised selected card is a real topmost object. If the browser says
+      // the tap landed on it, honor that hit across the full visible face so
+      // a second tap reliably deselects and lowers that exact card.
+      const directCard = eventTarget && eventTarget.closest ? eventTarget.closest('[data-card]') : null;
+      if (directCard && cards.includes(directCard) && directCard.classList.contains('selected')) {
+        return directCard;
+      }
+
       const focused = cards.find(card => card.classList.contains('focused'));
       if (focused) {
         const focusedRect = focused.getBoundingClientRect();
@@ -4832,7 +4887,10 @@
         if (actionLock || !isNetworkMyTurn()) return;
         const handIds = new Set(getNetworkHand().map(c => c.id));
         if (!handIds.has(id)) return;
-        focusedCardId = id;
+        // Touch uses one unambiguous state: selected cards share the same lift
+        // and blue treatment. Persistent focus made the newest card jump much
+        // higher than the rest and made multi-selection difficult to read.
+        focusedCardId = null;
         if (selected.has(id)) { selected.delete(id); cueDeselect(); }
         else { selected.add(id); cueSelect(); }
         render();
@@ -4841,7 +4899,7 @@
       if (!game || game.roundOver || actionLock) return;
       const active = game.players[game.activeIndex];
       if (!active || active.type !== 'human' || handoffNeeded()) return;
-      focusedCardId = id;
+      focusedCardId = null;
       if (selected.has(id)) { selected.delete(id); cueDeselect(); }
       else { selected.add(id); cueSelect(); }
       render();
@@ -4874,7 +4932,7 @@
       }
       moves.sort((a, b) => moveCost(a, active) - moveCost(b, active));
       selected = new Set(moves[0].cards.map(c => c.id));
-      focusedCardId = moves[0].cards[0]?.id || null;
+      focusedCardId = null;
       showToast(`Hint: ${comboDescription(moves[0])}.`);
       cueHint();
       render();
@@ -5005,7 +5063,7 @@
       const pseudoPlayer = { hand: getNetworkHand(), style: 'human' };
       moves.sort((a, b) => moveCost(a, pseudoPlayer) - moveCost(b, pseudoPlayer));
       selected = new Set(moves[0].cards.map(c => c.id));
-      focusedCardId = moves[0].cards[0]?.id || null;
+      focusedCardId = null;
       showToast(`Hint: ${comboDescription(moves[0])}.`);
       cueHint();
       render();
