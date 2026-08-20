@@ -2661,7 +2661,22 @@
     .modal-backdrop { backdrop-filter: none; }
     .sheet-handle { height: 3px; border-radius: 0; background: #42689a; }
 
+    /* On narrow home screens the headline grows before the decorative cards
+       shrink, so the two can occupy the same pixels. Give the illustration
+       the empty middle of the hero instead of outlining text around it. */
+    @media (max-width: 560px) {
+      .hero-action { min-height: 410px; }
+      .floating-cards {
+        top: 195px;
+        right: 8px;
+        transform: scale(.72);
+        transform-origin: top right;
+      }
+    }
+
     @media (max-width: 390px) {
+      .hero-action { min-height: 400px; }
+      .floating-cards { transform: scale(.64); }
       .brand-mark,
       .icon-btn,
       .score-pill { box-shadow: 2px 2px 0 rgba(3,7,18,.72); }
