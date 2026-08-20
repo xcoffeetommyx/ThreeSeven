@@ -2623,7 +2623,14 @@
 
     .card svg,
     .ui-icon { shape-rendering: crispEdges; }
-    .corner .cr { font-weight: 700; letter-spacing: -.015em; text-shadow: 1px 1px 0 rgba(255,255,255,.34); }
+    .corner .cr {
+      font-family: var(--font-code);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums slashed-zero;
+      font-feature-settings: "zero" 1;
+      letter-spacing: -.06em;
+      text-shadow: 1px 1px 0 rgba(255,255,255,.34);
+    }
     .face .face-art,
     .ace { filter: drop-shadow(2px 2px 0 rgba(13,20,34,.15)); }
 
