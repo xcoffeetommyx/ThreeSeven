@@ -2624,12 +2624,16 @@
     .card svg,
     .ui-icon { shape-rendering: crispEdges; }
     .corner .cr {
+      font-weight: 700;
+      letter-spacing: -.015em;
+      text-shadow: 1px 1px 0 rgba(255,255,255,.34);
+    }
+    .card.clarified-rank .corner .cr {
       font-family: var(--font-code);
       font-weight: 800;
       font-variant-numeric: tabular-nums slashed-zero;
       font-feature-settings: "zero" 1;
       letter-spacing: -.06em;
-      text-shadow: 1px 1px 0 rgba(255,255,255,.34);
     }
     .face .face-art,
     .ace { filter: drop-shadow(2px 2px 0 rgba(13,20,34,.15)); }
@@ -4898,6 +4902,7 @@
       if (opts.dealt && !opts.played) classes.push('dealt');
       if (opts.selectable && !opts.played) classes.push('selectable');
       if (opts.ghosted) classes.push('ghosted');
+      if (card.rank === '2' || card.rank === '5') classes.push('clarified-rank');
       const attrs = opts.played
         ? ''
         : `data-card="${card.id}" role="button" tabindex="${opts.selectable ? '0' : '-1'}" aria-pressed="${opts.selected ? 'true' : 'false'}" aria-label="${cardLong(card)}"`;
