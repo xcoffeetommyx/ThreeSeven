@@ -2349,8 +2349,8 @@
     /* ================================================================
        CARDCADE PIXEL THEME
        A crisp digital finish over the physical-card interaction. Pixelify
-       Sans is reserved for display copy and card indices; explanatory text
-       stays in the system face so the small mobile UI remains easy to read.
+       Sans is reserved for large identity copy and card indices; codes,
+       controls, and compact copy stay in clearer system faces.
        ================================================================ */
     @font-face {
       font-family: "Pixelify Sans";
@@ -2362,8 +2362,9 @@
 
     :root {
       --font-pixel: "Pixelify Sans", "Lucida Console", monospace;
-      --font-display: var(--font-pixel);
+      --font-display: var(--font-ui);
       --font-card: var(--font-pixel);
+      --font-code: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
       --pixel-edge: #293a5d;
       --pixel-edge-bright: #42689a;
       --pixel-shadow: #030712;
@@ -2402,42 +2403,33 @@
 
     h1, h2, h3,
     .brand-lockup strong,
-    .hero-kicker,
     .hero-copy h1,
-    .hero-button strong,
-    .mode-tile strong,
-    .menu-text strong,
-    .app-bar-kicker,
-    .screen-title,
-    .eyebrow,
-    .game-title-small strong,
-    .status-copy strong,
-    .empty-pile strong,
-    .player-head strong,
-    .seat-name strong,
-    .validation,
-    .action-btn,
-    .utility-button,
-    .segment-btn,
-    .room-code,
-    .room-code-label,
-    .ready-pill,
-    .combo-chip,
-    .stats-summary,
-    .result-row > strong,
-    .score-delta {
+    .screen-title {
       font-family: var(--font-pixel);
     }
 
     h1, h2, h3,
     .brand-lockup strong,
     .hero-copy h1,
-    .screen-title,
-    .game-title-small strong,
-    .status-copy strong,
-    .empty-pile strong,
-    .player-head strong {
+    .screen-title {
       letter-spacing: .025em;
+    }
+
+    .room-code {
+      font-family: var(--font-code);
+      font-size: clamp(40px, 13vw, 64px);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: .18em;
+      font-variant-numeric: tabular-nums slashed-zero;
+      font-feature-settings: "zero" 1;
+      text-transform: uppercase;
+      padding: .1em 0 .14em .18em;
+    }
+
+    .room-code-label {
+      font-family: var(--font-ui);
+      letter-spacing: .14em;
     }
 
     .brand-mark,
@@ -2544,7 +2536,7 @@
 
     .hierarchy-label,
     .suit-order-number,
-    .opener-badge { font-family: var(--font-pixel); }
+    .opener-badge { font-family: var(--font-ui); }
     .opener-badge { border-radius: 2px; box-shadow: 2px 2px 0 #36131d; }
 
     .seat { background: linear-gradient(145deg, #111d33, #0c1527); }
