@@ -15,6 +15,7 @@ const DEFAULT_SERVICE_WORKER_FILE = fileURLToPath(new URL('../../sw.js', import.
 const DEFAULT_FAVICON_FILE = fileURLToPath(new URL('../../favicon.ico', import.meta.url));
 const DEFAULT_ICONS_DIR = fileURLToPath(new URL('../../icons/', import.meta.url));
 const DEFAULT_PIXEL_FONT_FILE = fileURLToPath(new URL('../../assets/fonts/pixelify-sans-latin.woff2', import.meta.url));
+const DEFAULT_CARD_RANK_FONT_FILE = fileURLToPath(new URL('../../assets/fonts/cardcade-pixel-ranks.woff2', import.meta.url));
 const ICON_FILES = new Set([
   'icon-192.png',
   'icon-512.png',
@@ -37,6 +38,7 @@ export function createThreeSevenServer({
   faviconFile = DEFAULT_FAVICON_FILE,
   iconsDir = DEFAULT_ICONS_DIR,
   pixelFontFile = DEFAULT_PIXEL_FONT_FILE,
+  cardRankFontFile = DEFAULT_CARD_RANK_FONT_FILE,
   roomStore = new RoomStore(),
   matchEngine = new MatchEngine(),
   snapshotStore = null,
@@ -103,6 +105,7 @@ export function createThreeSevenServer({
       faviconFile,
       iconsDir,
       pixelFontFile,
+      cardRankFontFile,
       roomStore
     }).catch(error => {
       sendError(response, error);
@@ -189,7 +192,8 @@ export function createThreeSevenServer({
         access(manifestFile),
         access(serviceWorkerFile),
         access(faviconFile),
-        access(pixelFontFile)
+        access(pixelFontFile),
+        access(cardRankFontFile)
       ]);
       await new Promise((resolve, reject) => {
         http.once('error', reject);
@@ -229,6 +233,7 @@ async function handleHttp(request, response, {
   faviconFile,
   iconsDir,
   pixelFontFile,
+  cardRankFontFile,
   roomStore
 }) {
   const url = new URL(request.url, 'http://threeseven.local');
@@ -302,6 +307,15 @@ async function handleHttp(request, response, {
       'cache-control': 'public, max-age=31536000, immutable'
     });
     createReadStream(pixelFontFile).pipe(response);
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/assets/fonts/cardcade-pixel-ranks.woff2') {
+    response.writeHead(200, {
+      'content-type': 'font/woff2',
+      'cache-control': 'public, max-age=31536000, immutable'
+    });
+    createReadStream(cardRankFontFile).pipe(response);
     return;
   }
 

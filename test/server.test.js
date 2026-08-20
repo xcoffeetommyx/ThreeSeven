@@ -34,6 +34,9 @@ test('serves the branded PWA shell, health endpoint, and shared rules', async t 
   const pixelFont = await fetch(`${origin}/assets/fonts/pixelify-sans-latin.woff2`);
   assert.equal(pixelFont.status, 200);
   assert.equal(pixelFont.headers.get('content-type'), 'font/woff2');
+  const cardRankFont = await fetch(`${origin}/assets/fonts/cardcade-pixel-ranks.woff2`);
+  assert.equal(cardRankFont.status, 200);
+  assert.equal(cardRankFont.headers.get('content-type'), 'font/woff2');
   assert.ok((await pixelFont.arrayBuffer()).byteLength > 10_000);
 });
 

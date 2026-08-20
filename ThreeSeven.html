@@ -2359,11 +2359,18 @@
       font-weight: 400 700;
       font-display: swap;
     }
+    @font-face {
+      font-family: "Cardcade Pixel Ranks";
+      src: url("/assets/fonts/cardcade-pixel-ranks.woff2?v=3") format("woff2");
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+    }
 
     :root {
       --font-pixel: "Pixelify Sans", "Lucida Console", monospace;
       --font-display: var(--font-ui);
-      --font-card: var(--font-pixel);
+      --font-card: "Cardcade Pixel Ranks", var(--font-pixel);
       --font-code: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
       --pixel-edge: #293a5d;
       --pixel-edge-bright: #42689a;
@@ -2628,15 +2635,6 @@
       letter-spacing: -.015em;
       text-shadow: 1px 1px 0 rgba(255,255,255,.34);
     }
-    .pixel-rank-glyph {
-      display: block;
-      width: .62em;
-      height: .82em;
-      margin: .08em 0 .1em;
-      overflow: visible;
-      fill: currentColor;
-      shape-rendering: crispEdges;
-    }
     .face .face-art,
     .ace { filter: drop-shadow(2px 2px 0 rgba(13,20,34,.15)); }
 
@@ -2829,10 +2827,6 @@
 
     const cpuNames = ['Linh', 'Bao', 'Mai'];
     const cpuStyles = ['steady', 'pressure', 'patient'];
-    const PIXEL_RANK_PATHS = Object.freeze({
-      '2': 'M1 0h3v1H1zM0 1h1v1H0zM4 1h1v2H4zM3 3h1v1H3zM2 4h1v1H2zM1 5h1v1H1zM0 6h5v1H0z',
-      '5': 'M0 0h5v1H0zM0 1h1v2H0zM0 3h4v1H0zM4 4h1v2H4zM0 6h4v1H0z'
-    });
 
     let screen = 'menu';
     let modal = null;
@@ -4921,10 +4915,7 @@
       const emblem = size =>
         `<svg class="suit-emblem ${size}" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><use href="#${SUIT_EMBLEM[card.suit]}"></use></svg>`;
 
-      const rankIndex = PIXEL_RANK_PATHS[rank]
-        ? `<svg class="pixel-rank-glyph" viewBox="0 0 5 7" preserveAspectRatio="none" aria-hidden="true"><path d="${PIXEL_RANK_PATHS[rank]}"></path></svg>`
-        : escapeHtml(rank);
-      const corner = pos => `<span class="corner ${pos}"><span class="cr">${rankIndex}</span><span class="cs">${emblem('corner')}</span></span>`;
+      const corner = pos => `<span class="corner ${pos}"><span class="cr">${escapeHtml(rank)}</span><span class="cs">${emblem('corner')}</span></span>`;
       let center;
       if (rank === 'J' || rank === 'Q' || rank === 'K') {
         const figureId = rank === 'J' ? 'face-jack' : rank === 'Q' ? 'face-queen' : 'face-king';
